@@ -124,6 +124,8 @@ npm run dev
 
 `.vite-hot` taucht im Projekt-Root auf, der Browser zeigt deine Seite mit HMR.
 
+Läuft für dasselbe Projekt schon ein Dev-Server, beendet sich ein zweiter `npm run dev` mit einer Meldung und lässt `.vite-hot` unangetastet.
+
 ---
 
 ## Der `REX_VITE`-Platzhalter
