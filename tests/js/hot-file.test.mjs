@@ -82,15 +82,20 @@ const alive = async (url) => {
 	}
 };
 
-test("a second dev server never takes over or deletes the live server's hot file", { skip }, async () => {
+test("a second dev server of the same project exits and leaves the hot file alone", { skip }, async () => {
 	const { dir, hot } = project(5391);
 	const a = await start(dir);
 	assert.equal(read(hot), a.url);
-	const b = await start(dir);
-	assert.notEqual(b.url, a.url);
-	assert.equal(read(hot), a.url, "second server must not overwrite a live server's hot file");
-	await stop(b);
-	assert.equal(read(hot), a.url, "second server must not delete the live server's hot file");
+	const b = spawn(vite, ["--config", "vite.config.mjs"], { cwd: dir, stdio: ["ignore", "pipe", "pipe"] });
+	children.add(b);
+	let log = "";
+	b.stdout.on("data", (chunk) => (log += chunk));
+	b.stderr.on("data", (chunk) => (log += chunk));
+	const code = await new Promise((resolve) => b.once("exit", resolve));
+	children.delete(b);
+	assert.equal(code, 1, "second server must exit");
+	assert.match(log, /already runs at http:\/\/127\.0\.0\.1:5391/);
+	assert.equal(read(hot), a.url, "second server must neither overwrite nor delete the live server's hot file");
 	assert.ok(await alive(a.url));
 	await stop(a);
 	assert.equal(read(hot), null, "owner removes the hot file on exit");

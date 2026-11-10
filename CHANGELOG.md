@@ -6,9 +6,9 @@
 
 - **`.vite-hot` vanished while Vite kept running.** A second dev server for the same project (port 5173 taken, so
   5174) overwrote the hot file and deleted it on exit; killed hard, it left the file pointing at a dead port. Pages then
-  silently fell back to the stale `public/dist` build. A starting server now leaves the hot file alone while this
-  project's live server owns it (checked via `/@viterex/hot-id`), and a server deletes the file on exit only if it
-  still holds its own URL. Stale files and other projects' servers on the same port are still replaced.
+  silently fell back to the stale `public/dist` build. A second dev server for the same project (detected via
+  `/@viterex/hot-id`, HTTPS dev certificates included) now exits with a message and leaves the hot file alone, and a
+  server deletes the file on exit only if it still holds the URL it wrote last. Stale files and other projects' servers on the same port are still replaced.
 
 ## **Version 3.5.12**
 

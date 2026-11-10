@@ -27,6 +27,8 @@
  * Anything you put in your own `defineConfig({...})` wins via Vite's mergeConfig.
  */
 import fs from "node:fs";
+import http from "node:http";
+import https from "node:https";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createHash } from "node:crypto";
@@ -94,16 +96,22 @@ export function resolveCopyTargets(structure) {
 const HOT_ID_PATH = "/@viterex/hot-id";
 
 // Process-wide, not module state: the config (and this file with it) is
-// re-bundled on every server restart. Maps hot file → URLs this process wrote.
+// re-bundled on every server restart. Maps hot file → the URL this process
+// wrote last (only that one is ours to delete on exit).
 const ownedHotUrls = (globalThis.__viterexOwnedHotUrls ??= new Map());
 
-async function servesProject(url, id) {
-	try {
-		const response = await fetch(url + HOT_ID_PATH, { signal: AbortSignal.timeout(500) });
-		return response.ok && (await response.text()) === id;
-	} catch {
-		return false;
-	}
+function servesProject(url, id) {
+	return new Promise((resolve) => {
+		const client = url.startsWith("https:") ? https : http;
+		// Local identity probe only: the dev certificate (mkcert) is often not in Node's trust store.
+		const request = client.get(url + HOT_ID_PATH, { rejectUnauthorized: false, timeout: 500 }, (response) => {
+			let body = "";
+			response.on("data", (chunk) => (body += chunk));
+			response.on("end", () => resolve(response.statusCode === 200 && body === id));
+		});
+		request.on("timeout", () => request.destroy());
+		request.on("error", () => resolve(false));
+	});
 }
 
 function hotFilePlugin(hotFilePath) {
@@ -118,23 +126,25 @@ function hotFilePlugin(hotFilePath) {
 				const host = address.address === "::" || address.address === "0.0.0.0" ? "localhost" : address.address;
 				const protocol = server.config.server.https ? "https" : "http";
 				const url = `${protocol}://${host}:${address.port}`;
-				// A second dev server must neither take over nor (on exit) delete the
-				// hot file of this project's live server.
+				// One dev server per project: a second one would take over the hot file
+				// and delete it on exit while the first keeps running.
 				const current = fs.existsSync(hotFilePath) ? fs.readFileSync(hotFilePath, "utf8").trim() : "";
 				if (current && current !== url && (await servesProject(current, id))) {
-					server.config.logger.warn(`[viterex] ${current} already serves this project; ${url} leaves the hot file alone.`);
-					return;
+					ownedHotUrls.delete(hotFilePath);
+					server.config.logger.error(`[viterex] This project's dev server already runs at ${current}. Not starting a second one.`);
+					process.exit(1);
 				}
+				// a config restart may have replaced this server while the probe ran
+				if (!server.httpServer.listening) return;
 				fs.writeFileSync(hotFilePath, url);
-				if (!ownedHotUrls.has(hotFilePath)) ownedHotUrls.set(hotFilePath, new Set());
-				ownedHotUrls.get(hotFilePath).add(url);
+				ownedHotUrls.set(hotFilePath, url);
 			});
 
 			if (!globalThis.__viterexExitHandlersBound) {
 				process.on("exit", () => {
-					for (const [file, urls] of ownedHotUrls) {
+					for (const [file, url] of ownedHotUrls) {
 						try {
-							if (urls.has(fs.readFileSync(file, "utf8").trim())) fs.rmSync(file);
+							if (fs.readFileSync(file, "utf8").trim() === url) fs.rmSync(file);
 						} catch {
 							// already gone
 						}
