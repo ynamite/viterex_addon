@@ -44,8 +44,6 @@ const STRUCTURE_PATH_CANDIDATES = [
 const PLUGIN_DIR = path.dirname(fileURLToPath(import.meta.url));
 const DEV_INDEX_HTML_PATH = path.join(PLUGIN_DIR, "dev-server-index.html");
 
-let exitHandlersBound = false;
-
 function loadStructureJson(cwd = process.cwd()) {
 	for (const rel of STRUCTURE_PATH_CANDIDATES) {
 		const abs = path.resolve(cwd, rel);
@@ -90,27 +88,62 @@ export function resolveCopyTargets(structure) {
 	}));
 }
 
+// Every dev server answers here with its project's id, so a starting server can
+// tell this project's live server apart from a stale hot file or another
+// project's server that took over the port.
+const HOT_ID_PATH = "/@viterex/hot-id";
+
+// Process-wide, not module state: the config (and this file with it) is
+// re-bundled on every server restart. Maps hot file → URLs this process wrote.
+const ownedHotUrls = (globalThis.__viterexOwnedHotUrls ??= new Map());
+
+async function servesProject(url, id) {
+	try {
+		const response = await fetch(url + HOT_ID_PATH, { signal: AbortSignal.timeout(500) });
+		return response.ok && (await response.text()) === id;
+	} catch {
+		return false;
+	}
+}
+
 function hotFilePlugin(hotFilePath) {
+	const id = createHash("sha1").update(hotFilePath).digest("hex");
 	return {
 		name: "viterex:hot-file",
 		configureServer(server) {
-			server.httpServer?.once("listening", () => {
+			server.middlewares.use(HOT_ID_PATH, (_req, res) => res.end(id));
+			server.httpServer?.once("listening", async () => {
 				const address = server.httpServer.address();
 				if (!address || typeof address === "string") return;
 				const host = address.address === "::" || address.address === "0.0.0.0" ? "localhost" : address.address;
 				const protocol = server.config.server.https ? "https" : "http";
-				fs.writeFileSync(hotFilePath, `${protocol}://${host}:${address.port}`);
+				const url = `${protocol}://${host}:${address.port}`;
+				// A second dev server must neither take over nor (on exit) delete the
+				// hot file of this project's live server.
+				const current = fs.existsSync(hotFilePath) ? fs.readFileSync(hotFilePath, "utf8").trim() : "";
+				if (current && current !== url && (await servesProject(current, id))) {
+					server.config.logger.warn(`[viterex] ${current} already serves this project; ${url} leaves the hot file alone.`);
+					return;
+				}
+				fs.writeFileSync(hotFilePath, url);
+				if (!ownedHotUrls.has(hotFilePath)) ownedHotUrls.set(hotFilePath, new Set());
+				ownedHotUrls.get(hotFilePath).add(url);
 			});
 
-			if (!exitHandlersBound) {
-				const clean = () => {
-					if (fs.existsSync(hotFilePath)) fs.rmSync(hotFilePath);
-				};
-				process.on("exit", clean);
+			if (!globalThis.__viterexExitHandlersBound) {
+				process.on("exit", () => {
+					for (const [file, urls] of ownedHotUrls) {
+						try {
+							if (urls.has(fs.readFileSync(file, "utf8").trim())) fs.rmSync(file);
+						} catch {
+							// already gone
+						}
+					}
+				});
 				process.on("SIGINT", () => process.exit());
 				process.on("SIGTERM", () => process.exit());
 				process.on("SIGHUP", () => process.exit());
-				exitHandlersBound = true;
+				globalThis.__viterexExitHandlersBound = true;
 			}
 		},
 	};
