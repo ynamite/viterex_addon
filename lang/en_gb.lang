@@ -7,6 +7,7 @@ viterex_section_entries = Entry points
 viterex_section_paths = Paths
 viterex_section_dev = Dev server & tooling
 viterex_section_svg = SVG optimization
+viterex_section_favicon = Favicon
 
 viterex_field_js_entry = JS entry
 viterex_field_js_entry_notice = Path to the main JavaScript entry, relative to project root.
@@ -42,6 +43,35 @@ viterex_field_refresh_globs_notice = One glob per line. The Vite dev server trig
 viterex_field_svg_optimize_enabled = Optimize SVGs
 viterex_field_svg_optimize_enabled_option = Enabled
 viterex_field_svg_optimize_enabled_notice = In <strong>dev</strong>, SVGO mutates source SVGs (<code>src/**/*.svg</code>) 1:1 in place and optimizes media-pool uploads. In <strong>staging/prod</strong>, only media-pool uploads are optimized at runtime (via <code>mathiasreker/php-svg-optimizer</code>); other SVGs are assumed already optimized in the deploy artifact. Strips <code>&lt;script&gt;</code> tags and <code>on*</code> handlers — important for media-pool XSS hygiene.
+
+viterex_field_favicon_theme_color = Theme color
+viterex_field_favicon_theme_color_invalid = Leave empty or enter a hex color in the format #rrggbb.
+viterex_field_favicon_fg_color = Icon color
+viterex_field_favicon_fg_color_notice = Recolors all shapes of the source SVG icon in a single color. SVG sources only; leave empty to keep the original colors.
+viterex_field_favicon_short_name = Short app name
+viterex_field_favicon_short_name_notice = Leave empty to use the REDAXO server name. Source icon: <code>{assets_source_dir}/img/favicon.svg|png</code> or <code>favicon-*.svg|png</code> in the same directory. Files are generated into the public directory (<code>public_dir</code>) on dev start and build. Output meta tags in the template with <code>Ynamite\ViteRex\Favicon::metaTags()</code>.
+viterex_favicon_group_desktop = Desktop
+viterex_favicon_group_dark = Desktop – dark mode
+viterex_favicon_group_touch = Apple touch icon
+viterex_favicon_group_manifest = Web app manifest
+viterex_field_favicon_dark_icon = Dark mode icon
+viterex_favicon_dark_none = None
+viterex_favicon_dark_regular = Regular icon
+viterex_favicon_dark_specific = Specific icon
+viterex_field_favicon_dark_icon_notice = Specific icon: favicon-dark.svg|png or favicon-*-dark.svg|png next to the source icon. If missing, a warning is emitted and the regular icon is used.
+viterex_field_favicon_type = Transformation
+viterex_favicon_type_none = None
+viterex_favicon_type_background = Background
+viterex_favicon_type_brightness = Brightness
+viterex_favicon_type_invert = Invert
+viterex_field_favicon_bg = Background color
+viterex_field_favicon_radius = Corner radius (%)
+viterex_field_favicon_scale = Image size (%)
+viterex_field_favicon_brightness = Brightness (%)
+viterex_field_favicon_background_notice = Applies only to the Background transformation.
+viterex_field_favicon_brightness_notice = Applies only to the Brightness transformation. 100 % = unchanged.
+viterex_field_favicon_percent_invalid = Enter a number between 0 and {0}.
+viterex_field_favicon_selection_invalid = Please select a valid option.
 
 viterex_install_stubs_title = Project scaffolding
 viterex_install_stubs_intro = Copy the project-root files (package.json, vite.config.js, .env.example, dev tooling configs, default entry stubs) into your project. The vite.config.js import path is baked from the <em>Public directory</em> setting above.

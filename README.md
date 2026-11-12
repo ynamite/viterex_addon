@@ -408,6 +408,43 @@ Die Integration ist konditional — sie aktiviert sich nur, wenn `block_peek` al
 
 ---
 
+## Favicons
+
+Lege dein Quell-Icon unter `<assets_source_dir>/img/favicon.svg` ab (Standard: `src/assets/img/favicon.svg`), alternativ als `favicon.png`. Ohne diese Dateien sucht ViteRex nach `favicon-*.svg` / `favicon-*.png`: SVG hat Vorrang, bei mehreren Kandidaten wird gewarnt und alphabetisch gewählt. Dark-Mode-Dateien (`favicon-dark.svg|png` oder `favicon-*-dark.svg|png`) sind von dieser Auswahl ausgeschlossen.
+
+Beim Dev-Server-Start und beim Build erzeugt RealFaviconGenerator offline im Webroot (`public_dir`, standardmässig `public`) diese Dateien: `favicon.ico`, `favicon.svg`, `favicon-96x96.png`, `apple-touch-icon.png`, `web-app-manifest-192x192.png`, `web-app-manifest-512x512.png` und `site.webmanifest`. Der App-Name stammt aus `rex::getServerName()`. Der Cache unter `<cache_dir>/favicon.json` überspringt unveränderte Icons und Einstellungen; fehlende Ausgabedateien werden neu erzeugt. Ohne Quell-Icon bleiben bestehende statische Favicons unverändert.
+
+Unter **ViteRex → Favicon** legst du die Projektwerte fest:
+
+- **Theme-Farbe** (`favicon_theme_color`): leer oder eine Hex-Farbe wie `#0059a1`. Setzt `theme_color` und `background_color` im Manifest sowie den `theme-color`-Meta-Tag. Leer bleiben die RFG-Standardfarben erhalten; der Meta-Tag entfällt.
+- **Icon-Farbe** (`favicon_fg_color`): leer oder eine Hex-Farbe wie `#0059a1`. Färbt das SVG-Quell-Icon für alle Plattformen einfarbig ein, einschliesslich Klassenfarben und Konturen; Transparenz, Masken und Clip-Pfade bleiben erhalten. Leer bleiben die Originalfarben erhalten. Ein eigenes Dark-Mode-Icon wird nicht eingefärbt. PNG-Quellen bleiben mit einmaliger Warnung unverändert. Der Wert wird in `structure.json` exportiert und geht in den Cache-Hash ein.
+- **App-Kurzname** (`favicon_short_name`): für Home-Screens und `apple-mobile-web-app-title`. Leer verwendet `rex::getServerName()`. Der vollständige Manifest-Name bleibt der REDAXO-Servername.
+
+Die vier Gruppen **Desktop**, **Desktop – Dark Mode**, **Apple Touch Icon** und **Web-App-Manifest** bieten jeweils die Transformationen Keine, Hintergrund, Helligkeit und Invertieren. Hintergrundfarbe (leer = `#ffffff`), Eckenradius und Bildgrösse gelten für Hintergrund; Helligkeit gilt für die gleichnamige Transformation. Radius und Bildgrösse erlauben 0–100 %, Helligkeit 0–200 % (100 % = unverändert). RFG-Standardwerte: Keine, `#ffffff`, Radius 70 % für beide Desktop-Gruppen und 0 % für Touch/Manifest, Bildgrösse 70 %, Helligkeit 100 %.
+
+**Dark-Mode-Icon**: Keines, Reguläres Icon (mit eigener Transformation) oder Eigenes Icon. Für Eigenes Icon eine Datei `favicon-dark.svg` / `.png` neben das Quell-Icon legen; alternativ `favicon-*-dark.svg|png`. Exakte Namen haben Vorrang, danach SVG und alphabetische Reihenfolge. Fehlt die Datei, warnt der Vite-Start/Build und verwendet das reguläre Icon mit der Dark-Mode-Transformation.
+
+Die Config-Schlüssel `favicon_{desktop,dark,touch,manifest}_{type,bg,radius,scale,brightness}` und `favicon_dark_icon` werden als Strings gespeichert. `structure.json` enthält unter `favicon_icon` die RFG-Struktur `desktop.{regularIconTransformation,darkIconType,darkIconTransformation}`, `touch.transformation` und `webAppManifest.transformation`. Jede Transformation enthält `type`, `backgroundColor`, `backgroundRadius`, `imageScale` und `brightness`; Prozentwerte werden durch 100 geteilt. Beispiel: 70 % Bildgrösse → `"imageScale": 0.7`, 150 % Helligkeit → `"brightness": 1.5`. Appearance-Einstellungen und verwendete Dark-Mode-Quelldaten gehen in den Cache-Hash ein.
+
+Die Einstellungen werden über `structure.json` an Vite übergeben. Nach Änderungen den Dev-Server neu starten oder neu bauen; generierte Dateien musst du nicht von Hand bearbeiten.
+
+Die stabilen RFG-Dateinamen passen zu den statischen Tags im Template; ViteRex injiziert kein HTML:
+
+```php
+<link rel="icon" type="image/png" href="/favicon-96x96.png" sizes="96x96">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link rel="shortcut icon" href="/favicon.ico">
+<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+<?= Ynamite\ViteRex\Favicon::metaTags() ?>
+<link rel="manifest" href="/site.webmanifest">
+```
+
+Der Helfer ersetzt handgeschriebene `theme-color`- und `apple-mobile-web-app-title`-Tags und escaped beide Werte für HTML.
+
+Die beiden `@realfavicongenerator/*`-Pakete werden beim Addon-Update in die Projekt-`package.json` gemerged. Einmal `npm install` ausführen; bis dahin warnt das Plugin und überspringt die Generierung. Fehler brechen den Build nicht ab.
+
+---
+
 ## SVG-Optimierung
 
 ViteRex optimiert SVGs automatisch — sowohl Source-Dateien im Build als auch Mediapool-Uploads. Single Toggle in **ViteRex → Einstellungen → SVG-Optimierung**, default ON. Welche Engine läuft und wann sie läuft, hängt von der Oberfläche ab:

@@ -1,5 +1,25 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- **Favicon foreground color** (`favicon_fg_color`): optional validated hex color on the Favicon page, exported to
+  `structure.json` and included in the cache hash. Recolors the main SVG for all platforms while preserving transparency,
+  masks and clip paths, including icons with CSS class paints. Specific dark icons keep their colors; PNG sources warn once.
+- **Automatic offline favicon generation** from `<assets_source_dir>/img/favicon.svg` / `.png` (or named
+  `favicon-*` variants) on Vite dev start and build, using RealFaviconGenerator's Node engine. Writes the seven
+  standard RFG files to `public_dir`, uses REDAXO's server name for app names, and caches source/settings/version
+  hashes in `<cache_dir>/favicon.json`. Missing sources leave static favicons alone; missing dependencies or
+  generation errors warn without failing the build. Templates keep their static favicon tags.
+- **Favicon page** (ViteRex → Favicon) for an optional hex theme color and short app name (falls back to the REDAXO server name).
+  Mirrored to `structure.json`; RFG uses them for manifest colors, the short name and touch title, with cache
+  invalidation on changes. `Ynamite\ViteRex\Favicon::metaTags()` emits escaped theme-color and Apple app-title tags.
+- **Favicon appearance**: per-platform RFG transformations for desktop, dark mode, Apple touch icons and the web app
+  manifest, with validated percentage controls and RFG defaults. Optional `favicon-dark.svg|png` / `favicon-*-dark.svg|png`
+  sources are excluded from regular selection; missing specific dark icons warn and fall back to the regular icon.
+  Nested `favicon_icon` settings and dark source bytes invalidate the generation cache. Fixed the escaped source-path notice.
+
 ## **Version 3.5.13**
 
 ### Fixed

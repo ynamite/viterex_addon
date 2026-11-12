@@ -16,6 +16,9 @@ page:
     deploy:
       title: 'translate:viterex_deploy_title'
       icon: rex-icon fa-paper-plane
+    favicon:
+      title: 'translate:viterex_section_favicon'
+      icon: rex-icon fa-star
     docs:
       title: 'translate:viterex_docs'
       subPath: README.md
@@ -51,3 +54,4 @@ installer_ignore:
   - .phpunit.cache
   - docs/superpowers
   - viterex_addon.zip
+  - todo.md
