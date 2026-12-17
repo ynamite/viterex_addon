@@ -33,13 +33,15 @@ foreach (FaviconValidator::SLOTS as $slot) {
     $sources[$slot] = [
         'name' => basename($path),
         'type' => $type,
+        'folder' => trim(substr(dirname($path), strlen(rtrim(rex_path::base(), '/'))), '/'),
         'dataUrl' => 'data:' . ($type === 'svg' ? 'image/svg+xml' : 'image/png') . ';base64,' . base64_encode($bytes),
     ];
 }
 
 // The backup file is only offered when it holds something the database doesn't.
-$backup = array_intersect_key(FaviconStore::readBackup($dirs) ?? [], $stored);
-$backup = array_map(strval(...), array_filter($backup, is_scalar(...)));
+$backupRaw = FaviconStore::readBackup($dirs) ?? [];
+$backupChecked = FaviconValidator::settings($backupRaw);
+$backup = array_diff_key(array_intersect_key($backupChecked['values'], $backupRaw), array_flip($backupChecked['errors']));
 $backupDiffers = array_diff_assoc($backup, $stored) !== [];
 
 $generated = [];
@@ -52,11 +54,13 @@ $icoPath = rex_path::frontend('favicon.ico');
 
 $msgKeys = [
     'choose', 'replace', 'saving', 'saved', 'session_expired', 'too_large', 'not_svg_or_png',
-    'png_no_color', 'generated_at', 'never_generated', 'save_failed',
+    'png_no_color', 'generated_at', 'never_generated', 'save_failed', 'preview_failed', 'source_unreadable', 'not_saved_yet',
 ];
 $state = [
     'sources' => (object) $sources,
     'siteName' => $siteName,
+    'slots' => FaviconValidator::SLOTS,
+    'sourceFolder' => trim(substr(rtrim($dirs[0], '/'), strlen(rtrim(rex_path::base(), '/'))), '/'),
     'backup' => $backupDiffers ? $backup : null,
     'generatedAt' => is_file($icoPath) ? filemtime($icoPath) : null,
     'files' => $generated,
@@ -119,8 +123,8 @@ $file = static function (string $slot, string $label, bool $removable = true) us
     return '<div class="vf-field vf-own" data-own="' . $slot . '"><span class="vf-own-label">' . $l($label) . '</span>'
         . '<span class="vf-own-thumb" data-thumb="' . $slot . '"></span>'
         . '<label class="btn btn-default btn-xs vf-file"><span data-file-label="' . $slot . '">' . $l('viterex_favicon_choose') . '</span>'
-        . '<input type="file" data-slot="' . $slot . '" accept=".svg,.png,image/svg+xml,image/png"></label>'
-        . ($removable ? '<button type="button" class="btn btn-default btn-xs" data-remove="' . $slot . '">' . $l('viterex_favicon_remove') . '</button>' : '')
+        . '<input type="file" data-slot="' . $slot . '" accept=".svg,.png,image/svg+xml,image/png" aria-label="' . $l($label) . ': ' . $l('viterex_favicon_choose') . '"></label>'
+        . ($removable ? '<button type="button" class="btn btn-default btn-xs" data-remove="' . $slot . '" aria-label="' . $l($label) . ': ' . $l('viterex_favicon_remove') . '">' . $l('viterex_favicon_remove') . '</button>' : '')
         . '</div>';
 };
 
@@ -132,7 +136,7 @@ $section = static function (string $title, string $body, string $name): string {
     return $fragment->parse('core/page/section.php');
 };
 $row = static fn(string $settings, string $preview): string
-    => '<div class="vf-row"><div class="vf-settings">' . $settings . '</div><div class="vf-preview" aria-hidden="true">' . $preview . '</div></div>';
+    => '<div class="vf-row"><div class="vf-settings">' . $settings . '</div><div class="vf-preview">' . $preview . '</div></div>';
 
 // --- Notices -----------------------------------------------------------------
 
@@ -156,7 +160,7 @@ $sourceBody = '<div class="vf-source">'
     . '<span class="vf-source-thumb" data-thumb="favicon"></span>'
     . '<div class="vf-source-meta"><strong data-source-name>' . rex_escape($sources['favicon']['name'] ?? '') . '</strong>'
     . '<span class="vf-source-empty">' . $l('viterex_favicon_source_empty') . '</span>'
-    . '<small data-generated></small></div>'
+    . '<small data-source-info></small><small data-generated></small></div>'
     . '<div class="vf-source-color">' . $color('favicon_fg_color', 'viterex_field_favicon_fg_color', true)
     . '<small class="vf-hint" data-png-hint hidden>' . $l('viterex_favicon_png_no_color') . '</small></div>'
     . '<label class="btn btn-primary vf-file"><span data-file-label="favicon">'
@@ -176,11 +180,11 @@ $desktopBody = $row(
     . '<div class="vf-when-specific">' . $file('favicon-dark', 'viterex_favicon_own_dark') . '</div>'
     . '<div class="vf-when-dark">' . $transform('dark') . '</div>'
     . '</div>',
-    '<div class="vf-tabs">'
+    '<div class="vf-tabs" aria-hidden="true">'
     . '<div class="vf-tab vf-tab--light"><span class="vf-icon" data-preview="desktop"></span>' . $site . '</div>'
     . '<div class="vf-tab vf-tab--dark"><span class="vf-icon" data-preview="desktopDark"></span>' . $site . '</div>'
     . '</div>'
-    . '<div class="vf-google"><span class="vf-icon" data-preview="desktop"></span>'
+    . '<div class="vf-google" aria-hidden="true"><span class="vf-icon" data-preview="desktop"></span>'
     . '<span class="vf-google-site">' . $site . '<small>https://' . $host . '</small></span>'
     . '<b>' . $site . '</b><p>' . $l('viterex_favicon_google_snippet') . '</p></div>',
 );
@@ -189,7 +193,7 @@ $touchBody = $row(
     $transform('touch')
     . $text('favicon_app_title', 'viterex_field_favicon_app_title', $stored['favicon_short_name'] !== '' ? $stored['favicon_short_name'] : $siteName)
     . $file('favicon-touch', 'viterex_favicon_own_touch'),
-    '<div class="vf-home vf-home--ios"><span class="vf-icon" data-preview="touch"></span><span data-text="appTitle"></span></div>',
+    '<div class="vf-home vf-home--ios" aria-hidden="true"><span class="vf-icon" data-preview="touch"></span><span data-text="appTitle"></span></div>',
 );
 
 $manifestBody = $row(
@@ -199,12 +203,16 @@ $manifestBody = $row(
     . $color('favicon_manifest_bg_color', 'viterex_field_favicon_manifest_bg_color')
     . $transform('manifest')
     . $file('favicon-manifest', 'viterex_favicon_own_manifest'),
-    '<div class="vf-home vf-home--android"><span class="vf-icon" data-preview="manifest"></span><span data-text="shortName"></span></div>'
+    '<div class="vf-home vf-home--android" aria-hidden="true"><span class="vf-icon" data-preview="manifest"></span><span data-text="shortName"></span></div>'
     . '<small class="vf-hint">' . $l('viterex_favicon_maskable_hint') . '</small>',
 );
 
 $markupBody = '<p class="vf-hint">' . rex_i18n::rawMsg('viterex_favicon_markup_notice') . '</p>'
-    . '<textarea class="form-control vf-markup" data-markup readonly rows="7" spellcheck="false"></textarea>';
+    . '<textarea class="form-control vf-markup" data-markup readonly rows="7" spellcheck="false" aria-label="' . $l('viterex_favicon_section_markup') . '"></textarea>';
+
+// Stylesheet first: without it every conditional row would flash before the form is styled.
+$version = '?v=' . rawurlencode($this->getVersion());
+echo '<link rel="stylesheet" href="' . rex_escape($this->getAssetsUrl('favicon/viterex-favicon.css') . $version) . '"' . Csp::attr() . '>';
 
 echo '<form id="viterex-favicon" class="viterex-favicon" novalidate data-has-source="' . (isset($sources['favicon']) ? '1' : '0') . '">';
 echo $section('viterex_favicon_section_source', $sourceBody, 'source');
@@ -214,13 +222,11 @@ echo $section('viterex_favicon_section_manifest', $manifestBody, 'manifest');
 echo $section('viterex_favicon_section_markup', $markupBody, 'markup');
 echo '<div class="vf-footer"><ul class="vf-files" data-files></ul>'
     . '<div class="vf-status" data-status role="status" aria-live="polite"></div>'
-    . '<button type="submit" class="btn btn-save" data-save>' . $l('viterex_favicon_save') . '</button></div>';
+    . '<button type="submit" class="btn btn-save" data-save disabled>' . $l('viterex_favicon_save') . '</button></div>';
 echo '</form>';
 
 // --- Assets ------------------------------------------------------------------
 
-$version = '?v=' . rawurlencode($this->getVersion());
 echo '<script type="application/json" id="viterex-favicon-state"' . Csp::attr() . '>'
     . json_encode($state, JSON_HEX_TAG | JSON_HEX_AMP | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR) . '</script>';
-echo '<link rel="stylesheet" href="' . rex_escape($this->getAssetsUrl('favicon/viterex-favicon.css') . $version) . '"' . Csp::attr() . '>';
 echo '<script defer src="' . rex_escape($this->getAssetsUrl('favicon/viterex-favicon.js') . $version) . '"' . Csp::attr() . '></script>';

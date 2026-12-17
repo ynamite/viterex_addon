@@ -4,7 +4,7 @@
 .viterex-favicon {
 	--vf-line: color-mix(in srgb, currentColor 20%, transparent);
 	--vf-soft: color-mix(in srgb, currentColor 6%, transparent);
-	--vf-accent: #3f8fd2;
+	--vf-accent: #2a74b5;
 	--vf-checker: repeating-conic-gradient(#d9d9d9 0% 25%, #fff 0% 50%) 0 0 / 12px 12px;
 }
 
@@ -193,6 +193,10 @@
 	display: grid;
 	flex: 1;
 	min-width: 12em;
+}
+
+.vf-source-meta small {
+	opacity: 0.75;
 }
 
 .vf-source-color .vf-field {
@@ -425,10 +429,11 @@
 	padding-left: 1.2em;
 }
 
+/* Mixed with the text colour so both stay readable on the light and the dark backend. */
 .vf-status[data-kind="error"] {
-	color: #c9302c;
+	color: color-mix(in srgb, #e5484d 60%, currentColor);
 }
 
 .vf-status[data-kind="ok"] {
-	color: #3c763d;
+	color: color-mix(in srgb, #30a46c 60%, currentColor);
 }
