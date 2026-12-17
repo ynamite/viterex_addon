@@ -1,6 +1,6 @@
 import { propsFor } from "prop-for-that";
 import "./editor.css";
-import { createBrowserAdapter, generate, loadIcon, markup, previews, recolor, sanitizeSvg } from "./engine.js";
+import { createBrowserAdapter, generate, loadIcon, previews, recolor, sanitizeSvg } from "./engine.js";
 import { iconColorApplies, toFaviconSettings } from "./settings.js";
 
 const MIME = { svg: "image/svg+xml", png: "image/png" };
@@ -145,11 +145,6 @@ function init(form) {
 		for (const target of all("[data-text]")) {
 			if (target.dataset.text in texts) target.textContent = texts[target.dataset.text];
 		}
-		// In a REDAXO template the app-title (and theme-color) tags come from the helper, not from a hard-coded copy.
-		form.querySelector("[data-markup]").value = markup(settings)
-			.split("\n")
-			.map((line) => (line.includes("apple-mobile-web-app-title") ? "<?= Ynamite\\ViteRex\\Favicon::metaTags() ?>" : line))
-			.join("\n");
 		if (previewFailed) setStatus("info", "");
 	}
 
@@ -163,7 +158,6 @@ function init(form) {
 			} catch (error) {
 				console.error("[viterex] favicon preview failed", error);
 				for (const target of all("[data-preview]")) target.replaceChildren();
-				form.querySelector("[data-markup]").value = "";
 				saveButton.disabled = true;
 				setStatus("error", msg.preview_failed);
 			}

@@ -217,7 +217,8 @@ $manifestBody = $row(
 );
 
 $markupBody = '<p class="vf-hint">' . rex_i18n::rawMsg('viterex_favicon_markup_notice') . '</p>'
-    . '<textarea class="form-control vf-markup" data-markup readonly rows="7" spellcheck="false" aria-label="' . $l('viterex_favicon_section_markup') . '"></textarea>';
+    . '<textarea class="form-control vf-markup" readonly rows="1" spellcheck="false" aria-label="' . $l('viterex_favicon_section_markup') . '">'
+    . rex_escape('<?= Ynamite\\ViteRex\\Favicon::metaTags() ?>') . '</textarea>';
 
 // Stylesheet first: without it every conditional row would flash before the form is styled.
 $version = '?v=' . rawurlencode($this->getVersion());

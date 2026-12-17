@@ -22,9 +22,10 @@
   copy and refuses it if it is still unsafe.
 - **Settings backup** `favicon.json` beside the source icons, overwritten on every save. When it differs from the
   settings in the database, the page offers **Load settings from file**. The backup is excluded from the Vite static copy.
-- **`Ynamite\ViteRex\Favicon::metaTags()`** emits escaped `theme-color` (when set) and `apple-mobile-web-app-title`
-  tags. The app title falls back to the short name, then to the REDAXO server name. Templates keep their static favicon
-  `<link>` tags; the page shows the markup to copy.
+- **`Ynamite\ViteRex\Favicon::metaTags()`** is the one line a template needs: it emits the icon and manifest links for
+  the generated files that exist in the webroot, plus escaped `theme-color` (when set) and
+  `apple-mobile-web-app-title` tags. The app title falls back to the short name, then to the REDAXO server name. The
+  page shows the line to copy; remove hand-written favicon `<link>` tags from your template.
 - Manifest name, iOS app title and manifest background color are separate settings (`favicon_name`,
   `favicon_app_title`, `favicon_manifest_bg_color`).
 - On a ydeploy staging or production stage the page warns that the next deploy replaces generated files unless they are

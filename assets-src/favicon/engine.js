@@ -2,7 +2,6 @@ import "./buffer-global.js";
 import {
 	dataUrlToSvg,
 	generateFaviconFiles,
-	generateFaviconHtml,
 	stringToSvg,
 	whitenFullyTransparentPixels,
 } from "@realfavicongenerator/generate-favicon";
@@ -182,6 +181,3 @@ export function previews(master, settings, adapter) {
 	};
 }
 
-export function markup(settings) {
-	return generateFaviconHtml(settings).markups.join("\n");
-}

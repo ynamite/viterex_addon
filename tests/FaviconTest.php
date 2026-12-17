@@ -62,5 +62,18 @@ namespace Ynamite\ViteRex\Tests {
                 Favicon::buildMetaTags('"<&>', 'App "A" & <B> \'C\''),
             );
         }
+
+        public function testBuildMetaTagsLinksOnlyTheGeneratedFilesThatExist(): void
+        {
+            $this->assertSame(
+                '<link rel="icon" type="image/svg+xml" href="/sub/favicon.svg" />' . "\n"
+                . '<link rel="shortcut icon" href="/sub/favicon.ico" />' . "\n"
+                . '<link rel="manifest" href="/sub/site.webmanifest" />' . "\n"
+                . '<meta name="theme-color" content="#0059a1" />' . "\n"
+                . '<meta name="apple-mobile-web-app-title" content="My App" />',
+                Favicon::buildMetaTags('#0059a1', 'My App', ['site.webmanifest', 'favicon.ico', 'favicon.svg', 'index.php'], '/sub/'),
+            );
+            $this->assertStringNotContainsString('<link', Favicon::buildMetaTags('', 'x'));
+        }
     }
 }

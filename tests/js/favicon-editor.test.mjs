@@ -68,7 +68,7 @@ function editor(sources = {}) {
 		clearInterval: (id) => { assert.equal(id, 42); intervalCleared = true; },
 		loadIcon: (url) => { const load = deferred(); loads.push({ ...load, url }); return load.promise; },
 		previews: () => { if (previewError) throw new Error("broken preview"); return {}; },
-		markup: () => "favicon markup", console: { error() {} },
+		console: { error() {} },
 		generate: async () => { document.activeElement = null; return { "favicon.ico": "blob" }; },
 		fetch: async (url, options) => { requests.push(options); return { json: async () => ({ ok: true, generatedAt: now / 1000, sourceFolder }) }; },
 	});
@@ -121,15 +121,13 @@ test("Save waits for startup and chosen loads, including stale choices; drop sha
 	assert.ok(e.requests[0].body.entries.some(([key]) => key === "source[favicon]"));
 });
 
-test("preview recovery clears its error and stale markup without clearing other errors", async () => {
+test("preview recovery clears its error without clearing other errors", async () => {
 	const e = editor({ favicon: stored });
 	e.loads[0].resolve({});
 	await e.flush();
-	assert.equal(e.get("[data-markup]").value, "favicon markup");
 	e.previewError(true);
 	e.emit("input");
 	await e.flush();
-	assert.equal(e.get("[data-markup]").value, "");
 	assert.equal(e.get("[data-status]").textContent, "Preview failed");
 	assert.equal(e.get("[data-save]").disabled, true);
 	e.previewError(false);

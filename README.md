@@ -439,7 +439,7 @@ Mit einem eigenen Dark-Mode-Icon führt die Engine beide Icons in einer `favicon
 
 Bestehende Favicon-Dateien im Webroot werden ohne Rückfrage überschrieben. Committe die erzeugten Dateien, die Quell-Icons und `favicon.json` wie jede andere Projektdatei.
 
-Die sieben Dateien werden ins Webroot geschrieben und mit root-absoluten Pfaden wie `/favicon.ico` referenziert; liegt REDAXO in einem Unterverzeichnis, kopiere sie ins Domain-Root oder passe die Template-Pfade an.
+Die sieben Dateien werden ins Webroot geschrieben. Die Tags aus `Favicon::metaTags()` zeigen auf dieses Webroot, auch in einem Unterverzeichnis. Root-absolut bleiben die Icon-Pfade im `site.webmanifest` (`/web-app-manifest-…png`) und die Standardanfrage der Browser nach `/favicon.ico`: Liegt REDAXO in einem Unterverzeichnis, kopiere diese Dateien zusätzlich ins Domain-Root.
 
 Die Vite-Kopierfunktion nimmt `favicon.json` nicht in den öffentlichen Build auf.
 
@@ -455,18 +455,13 @@ Auf einem per ydeploy deployten Staging- oder Produktivsystem warnt die Seite: W
 
 ### Template
 
-ViteRex injiziert kein HTML. Die Dateinamen sind stabil, die Tags stehen einmal im Template (die Seite zeigt sie dir zum Kopieren an):
+ViteRex injiziert kein HTML. Eine Zeile im `<head>` deines Templates genügt (die Seite zeigt sie dir zum Kopieren an):
 
 ```php
-<link rel="icon" type="image/png" href="/favicon-96x96.png" sizes="96x96">
-<link rel="icon" type="image/svg+xml" href="/favicon.svg">
-<link rel="shortcut icon" href="/favicon.ico">
-<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
 <?= Ynamite\ViteRex\Favicon::metaTags() ?>
-<link rel="manifest" href="/site.webmanifest">
 ```
 
-`Favicon::metaTags()` gibt `theme-color` (nur wenn gesetzt) und `apple-mobile-web-app-title` aus, beide für HTML escaped. Der App-Titel fällt auf den Kurznamen und dann auf den REDAXO-Servernamen zurück.
+`Favicon::metaTags()` gibt alle Favicon-Tags aus: die Icon- und Manifest-Links für jene erzeugten Dateien, die im Webroot liegen, dazu `theme-color` (nur wenn gesetzt) und `apple-mobile-web-app-title`. Alle Werte sind für HTML escaped, die Pfade folgen dem Webroot der Installation. Der App-Titel fällt auf den Kurznamen und dann auf den REDAXO-Servernamen zurück. Stehen in deinem Template noch handgeschriebene Favicon-`<link>`-Tags, entferne sie, sonst sind sie doppelt.
 
 Dein Projekt braucht dafür keine zusätzlichen npm-Pakete: Die Engine ist im Addon gebündelt und läuft im Browser.
 
