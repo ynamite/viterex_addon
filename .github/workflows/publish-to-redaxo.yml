@@ -51,6 +51,7 @@ jobs:
             -x "package.json" \
             -x "package-lock.json" \
             -x "vite.config.js" \
+            -x "vite.favicon.config.js" \
             -x "jsconfig.json" \
             -x "postcss.config.js" \
             -x ".prettierrc" \

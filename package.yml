@@ -47,6 +47,7 @@ installer_ignore:
   - package-lock.json
   - postcss.config.js
   - vite.config.js
+  - vite.favicon.config.js
   - .DS_Store
   - .editorconfig
   - tests

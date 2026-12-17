@@ -5,16 +5,19 @@
   "scripts": {
     "version:sync": "node scripts/sync-version.js",
     "prebuild": "npm run version:sync",
-    "build": "vite build",
+    "build": "vite build && vite build --config vite.favicon.config.js",
     "watch": "vite build --watch",
+    "watch:favicon": "vite build --watch --config vite.favicon.config.js",
     "dev": "vite build --watch",
     "preview": "vite preview",
     "clean": "rm -rf assets dist node_modules/.vite",
     "update-deps": "npm update"
   },
-  "dependencies": {},
   "devDependencies": {
+    "@realfavicongenerator/generate-favicon": "^0.9.0",
+    "@svgdotjs/svg.js": "^3.2.10",
     "autoprefixer": "^10.4.20",
+    "buffer": "^6.0.3",
     "js-yaml": "^4.1.0",
     "postcss": "^8.5.6",
     "postcss-cli": "^11.0.0",
