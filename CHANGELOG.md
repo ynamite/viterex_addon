@@ -30,6 +30,10 @@
 - On a ydeploy staging or production stage the page warns that the next deploy replaces generated files unless they are
   committed.
 
+### Fixed
+
+- **Security: media pool SVG uploads** that remain unsafe after cleaning are replaced with an empty SVG and logged as a warning with the filename.
+
 ### Notes
 
 - Existing favicon files in the webroot are overwritten without a backup.
