@@ -34,7 +34,7 @@
 
 - Existing favicon files in the webroot are overwritten without a backup.
 - With a separate dark-mode icon, the engine merges both icons into one `favicon.svg` without isolating class names or IDs; use different names in the two files or inline styles to avoid collisions.
-- Generated `favicon.svg` is refused if it contains scripts, event handlers, foreign content or javascript: links.
+- Generated `favicon.svg` is refused if it contains scripts, event handlers, `foreignObject`, HTML elements or javascript: links.
 - Uploads are admin-only and CSRF-protected; generated files are accepted only under the seven fixed names and checked
   by content; files are written through a temp file and rename, so a failed write never truncates an existing file.
 

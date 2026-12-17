@@ -66,10 +66,17 @@ export function createBrowserAdapter() {
 const SVG_NAMESPACE = "http://www.w3.org/2000/svg";
 
 /**
- * SVG text with everything removed that could run script: script and foreignObject elements, elements outside the
- * SVG namespace, on* attributes, javascript: links; DOCTYPE and processing instructions are dropped by serializing
- * the root only. Must run before the engine sees the text: its stringToSvg() parses with innerHTML inside the
- * backend document, where an <img onerror> would fire. DOMParser in XML mode runs nothing and loads nothing.
+ * SVG text with everything removed that could run script. Must run before the engine sees the text: its
+ * stringToSvg() parses with innerHTML (HTML parser) inside the backend document, where an <img onerror> would fire.
+ *
+ * Two parsers read this text, so two passes:
+ * 1. DOMParser in XML mode (runs nothing, loads nothing): drop script, foreignObject, elements outside the SVG
+ *    namespace, animations that target href, on* attributes and javascript: links. Comments and processing
+ *    instructions go too and CDATA becomes plain text: all three are harmless XML, but the HTML parser ends
+ *    `<!-->` and `<?x >` at the first `>` and reads the rest as markup. Serializing the root drops the DOCTYPE.
+ * 2. The result is parsed once the way the engine will parse it, in an inert document (no script, no loading).
+ *    Anything that comes out as a non-SVG element or carries an on* attribute means the two parsers disagree
+ *    about this file, and it is refused.
  */
 export function sanitizeSvg(text) {
 	const parsed = new DOMParser().parseFromString(text, "image/svg+xml");
@@ -77,18 +84,36 @@ export function sanitizeSvg(text) {
 	if (root.namespaceURI !== SVG_NAMESPACE || root.localName !== "svg" || parsed.querySelector("parsererror")) {
 		throw new Error("Not an SVG image");
 	}
+	const walker = parsed.createTreeWalker(root, NodeFilter.SHOW_COMMENT | NodeFilter.SHOW_PROCESSING_INSTRUCTION | NodeFilter.SHOW_CDATA_SECTION);
+	const inert = [];
+	while (walker.nextNode()) inert.push(walker.currentNode);
+	for (const node of inert) {
+		if (node.nodeType === Node.CDATA_SECTION_NODE) node.replaceWith(parsed.createTextNode(node.data));
+		else node.remove();
+	}
+	const scriptLink = (value) => /^javascript:/i.test(value.replace(/[\s\u0000-\u001f\u007f]/g, ""));
 	for (const element of [root, ...root.querySelectorAll("*")]) {
-		if (element !== root && (element.namespaceURI !== SVG_NAMESPACE || /^(script|foreignobject)$/i.test(element.localName))) {
+		const name = element.localName.toLowerCase();
+		const animatesLink = /^(set|animate)/.test(name) && /href$/i.test(element.getAttribute("attributeName") ?? "");
+		if (element !== root && (element.namespaceURI !== SVG_NAMESPACE || name === "script" || name === "foreignobject" || animatesLink)) {
 			element.remove();
 			continue;
 		}
 		for (const attribute of [...element.attributes]) {
-			const name = attribute.localName.toLowerCase();
-			const scriptLink = name === "href" && /^javascript:/i.test(attribute.value.replace(/[\s\u0000-\u001f]/g, ""));
-			if (name.startsWith("on") || scriptLink) element.removeAttributeNode(attribute);
+			const attributeName = attribute.localName.toLowerCase();
+			if (attributeName.startsWith("on") || (attributeName === "href" && scriptLink(attribute.value))) element.removeAttributeNode(attribute);
 		}
 	}
-	return new XMLSerializer().serializeToString(root);
+	const clean = new XMLSerializer().serializeToString(root);
+
+	const probe = document.implementation.createHTMLDocument("").createElementNS(SVG_NAMESPACE, "svg");
+	probe.innerHTML = clean;
+	for (const element of probe.querySelectorAll("*")) {
+		if (element.namespaceURI !== SVG_NAMESPACE || [...element.attributes].some((attribute) => attribute.name.toLowerCase().startsWith("on"))) {
+			throw new Error("SVG contains markup that is not plain SVG");
+		}
+	}
+	return clean;
 }
 
 /** Source icon (data URL, SVG or bitmap) → svg.js document the engine works on. SVG is sanitized first. */
