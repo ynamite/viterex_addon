@@ -119,7 +119,7 @@
 }
 
 .vf-seg input:focus-visible + span {
-	outline: 2px solid var(--vf-accent);
+	outline: 2px solid currentColor;
 	outline-offset: -2px;
 }
 
@@ -147,7 +147,7 @@
 }
 
 .vf-color input[type="text"]:invalid {
-	border-color: #c9302c;
+	border-color: color-mix(in srgb, #e5484d 60%, currentColor);
 }
 
 /* Range: prop-for-that writes --live-value on the row, CSS prints it. */
@@ -187,6 +187,12 @@
 	flex-wrap: wrap;
 	gap: 16px;
 	align-items: center;
+}
+
+.vf-source[data-dragover] {
+	outline: 2px dashed currentColor;
+	outline-offset: 6px;
+	background: var(--vf-soft);
 }
 
 .vf-source-meta {
@@ -248,7 +254,7 @@
 }
 
 .vf-file:focus-within {
-	outline: 2px solid var(--vf-accent);
+	outline: 2px solid currentColor;
 	outline-offset: 2px;
 }
 

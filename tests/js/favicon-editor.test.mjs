@@ -1,0 +1,194 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { test } from "node:test";
+import { runInNewContext } from "node:vm";
+import { toFaviconSettings, iconColorApplies } from "../../assets-src/favicon/settings.js";
+
+const source = (await readFile(new URL("../../assets-src/favicon/editor.js", import.meta.url), "utf8")).replace(/^import .*;\n/gm, "");
+const deferred = () => {
+	let resolve, reject;
+	const promise = new Promise((yes, no) => { resolve = yes; reject = no; });
+	return { promise, resolve, reject };
+};
+
+function editor(sources = {}) {
+	const nodes = new Map(), handlers = new Map(), frames = [], loads = [], requests = [];
+	const fields = { favicon_fg_color: "", favicon_app_title: "", favicon_short_name: "" };
+	const sections = [{ dataset: { section: "source" } }, { dataset: { section: "desktop" } }];
+	const document = { documentElement: { lang: "en-GB" }, activeElement: null };
+	function node() {
+		const listeners = new Map();
+		return {
+			dataset: {}, value: "", textContent: "", children: [],
+			addEventListener: (name, handler) => listeners.set(name, handler),
+			emit: (name, event) => listeners.get(name)?.(event),
+			append(...children) { this.children.push(...children); },
+			replaceChildren(...children) { this.children = children; },
+			setAttribute(name, value) { this[name] = value; },
+			removeAttribute(name) { delete this[name]; },
+			toggleAttribute(name, value) { if (value) this[name] = ""; else delete this[name]; },
+			contains: (target) => target?.inside === true,
+			focus() { if (!sections[1].inert) document.activeElement = this; },
+		};
+	}
+	const get = (selector) => {
+		if (!nodes.has(selector)) nodes.set(selector, node());
+		return nodes.get(selector);
+	};
+	const slots = ["favicon", "favicon-dark", "favicon-touch", "favicon-manifest"];
+	const labels = slots.map((slot) => Object.assign(node(), { dataset: { fileLabel: slot } }));
+	for (const slot of slots) get(`input[type=file][data-slot="${slot}"]`).dataset = { label: slot, slot };
+	const elements = Object.fromEntries(Object.keys(fields).map((key) => [`settings[${key}]`, Object.assign(node(), { value: fields[key] })]));
+	const form = {
+		dataset: {}, elements, valid: true,
+		querySelector: get,
+		querySelectorAll: (selector) => ({ ".vf-section": sections, "[data-file-label]": labels, "[data-preview]": [get("preview")] })[selector] ?? [],
+		addEventListener: (name, handler) => handlers.set(name, handler),
+		checkValidity() { return this.valid; },
+		contains: (target) => Object.values(elements).includes(target),
+	};
+	const msg = { choose: "Choose", replace: "Replace", preview_failed: "Preview failed", invalid_settings: "Invalid settings", generated_at: "Generated {0}", generated_on: "Generated on {0}", saved: "Saved", not_svg_or_png: "Invalid image", not_saved_yet: "not saved" };
+	const state = { sources, msg, slots, siteName: "Site", files: [], maxSourceBytes: 1048576, sourceFolder: "primary/img", generatedAt: null };
+	document.getElementById = (id) => id === "viterex-favicon" ? form : { textContent: JSON.stringify(state) };
+	document.querySelector = () => null;
+	document.createElement = node;
+	let interval, previewError = false, now = Date.now(), sourceFolder = "fallback/img";
+	class FormData {
+		constructor(input) { this.entries = input ? Object.entries(elements).map(([key, field]) => [key, field.value]) : []; }
+		append(...entry) { this.entries.push(entry); }
+		[Symbol.iterator]() { return this.entries[Symbol.iterator](); }
+	}
+	runInNewContext(source, {
+		document, FormData, Uint8Array, TextEncoder, TextDecoder, btoa, Intl, toFaviconSettings, iconColorApplies,
+		Date: class extends Date { static now() { return now; } },
+		Image: class {}, propsFor: () => {}, createBrowserAdapter: () => ({}),
+		requestAnimationFrame: (callback) => frames.push(callback),
+		setInterval: (callback, delay) => { assert.equal(delay, 60000); interval = callback; },
+		loadIcon: (url) => { const load = deferred(); loads.push({ ...load, url }); return load.promise; },
+		previews: () => { if (previewError) throw new Error("broken preview"); return {}; },
+		markup: () => "favicon markup", console: { error() {} },
+		generate: async () => { document.activeElement = null; return { "favicon.ico": "blob" }; },
+		fetch: async (url, options) => { requests.push(options); return { json: async () => ({ ok: true, generatedAt: now / 1000, sourceFolder }) }; },
+	});
+	return {
+		form, document, elements, loads, requests, get, sections,
+		emit: (name, event = {}) => handlers.get(name)({ preventDefault() {}, ...event }),
+		async flush() { await new Promise(setImmediate); while (frames.length) frames.shift()(); },
+		previewError(value) { previewError = value; },
+		sourceFolder(value) { sourceFolder = value; },
+		tick(value) { now = value; interval(); },
+	};
+}
+
+const stored = { name: "favicon.svg", type: "svg", dataUrl: "stored", folder: "primary/img" };
+const png = { name: "chosen.png", type: "image/png", size: 1, arrayBuffer: async () => new ArrayBuffer(1) };
+
+test("Save waits for startup and chosen loads, including stale choices; drop shares upload handling", async () => {
+	const e = editor({ favicon: stored, "favicon-dark": stored });
+	e.loads[0].resolve({});
+	await e.flush();
+	await e.emit("submit");
+	assert.equal(e.requests.length, 0);
+	e.loads[1].resolve({});
+	await e.flush();
+	assert.equal(e.get("[data-save]").disabled, false);
+	assert.equal(e.get('input[type=file][data-slot="favicon"]')["aria-label"], "favicon: Replace");
+	const bar = e.get(".vf-source");
+	bar.emit("dragover", { preventDefault() {}, dataTransfer: { types: ["Files"] } });
+	assert.equal(bar["data-dragover"], "");
+	bar.emit("drop", { preventDefault() {}, dataTransfer: { files: [png] } });
+	await e.flush();
+	assert.equal(bar["data-dragover"], undefined);
+	assert.equal(e.get("[data-save]").disabled, true);
+	await e.emit("submit");
+	assert.equal(e.requests.length, 0);
+	const input = e.get('input[type=file][data-slot="favicon"]');
+	input.files = [png];
+	e.emit("change", { target: { closest: () => input } });
+	await e.flush();
+	e.loads[3].resolve({});
+	await e.flush();
+	assert.equal(e.get("[data-save]").disabled, true);
+	e.loads[2].resolve({});
+	await e.flush();
+	assert.equal(e.get("[data-save]").disabled, false);
+	await e.emit("submit");
+	await e.flush();
+	assert.match(e.get("[data-source-info]").textContent, /fallback\/img/);
+	assert.ok(e.requests[0].body.entries.some(([key]) => key === "source[favicon]"));
+});
+
+test("preview recovery clears its error and stale markup without clearing other errors", async () => {
+	const e = editor({ favicon: stored });
+	e.loads[0].resolve({});
+	await e.flush();
+	assert.equal(e.get("[data-markup]").value, "favicon markup");
+	e.previewError(true);
+	e.emit("input");
+	await e.flush();
+	assert.equal(e.get("[data-markup]").value, "");
+	assert.equal(e.get("[data-status]").textContent, "Preview failed");
+	assert.equal(e.get("[data-save]").disabled, true);
+	e.previewError(false);
+	e.emit("input");
+	await e.flush();
+	assert.equal(e.get("[data-status]").textContent, "");
+	assert.equal(e.get("[data-save]").disabled, false);
+	e.form.valid = false;
+	await e.emit("submit");
+	e.emit("input");
+	await e.flush();
+	assert.equal(e.requests.length, 0);
+	assert.equal(e.get("[data-status]").textContent, "Invalid settings");
+});
+
+test("failed choices release Save; older responses keep the existing source folder fallback", async () => {
+	const e = editor({ favicon: stored });
+	e.loads[0].resolve({});
+	await e.flush();
+	const input = e.get('input[type=file][data-slot="favicon"]');
+	input.files = [png];
+	e.emit("change", { target: { closest: () => input } });
+	await e.flush();
+	e.loads[1].reject(new Error("decode failed"));
+	await e.flush();
+	assert.equal(e.get("[data-save]").disabled, false);
+	assert.equal(e.get("[data-status]").textContent, "Invalid image");
+	e.emit("change", { target: { closest: () => input } });
+	await e.flush();
+	e.loads[2].resolve({});
+	await e.flush();
+	e.sourceFolder(undefined);
+	await e.emit("submit");
+	await e.flush();
+	assert.match(e.get("[data-source-info]").textContent, /primary\/img/);
+});
+
+test("save restores focus after unlocking and follows the short name in the placeholder", async () => {
+	const e = editor({ favicon: stored });
+	e.loads[0].resolve({});
+	await e.flush();
+	const shortName = e.elements["settings[favicon_short_name]"];
+	shortName.value = "Short";
+	e.emit("input");
+	await e.flush();
+	assert.equal(e.elements["settings[favicon_app_title]"].placeholder, "Short");
+	shortName.focus = () => { assert.equal(e.sections[1].inert, false); e.document.activeElement = shortName; };
+	e.document.activeElement = shortName;
+	await e.emit("submit");
+	await e.flush();
+	assert.equal(e.document.activeElement, shortName);
+	assert.equal(e.sections[1].inert, false);
+});
+
+test("the minute timer refreshes relative time and switches to a localized date after 30 days", async () => {
+	const e = editor({ favicon: stored });
+	e.loads[0].resolve({});
+	await e.flush();
+	await e.emit("submit");
+	const saved = Date.now();
+	e.tick(saved + 2 * 60000);
+	assert.equal(e.get("[data-generated]").textContent, "Generated 2 minutes ago");
+	e.tick(saved + 31 * 86400000);
+	assert.match(e.get("[data-generated]").textContent, /^Generated on \d{2}\/\d{2}\/\d{4}$/);
+});

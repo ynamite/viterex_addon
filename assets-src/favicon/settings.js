@@ -1,10 +1,14 @@
 export function toFaviconSettings(values, siteName) {
+	const percentage = (value, fallback) => {
+		const number = value == null || String(value).trim() === "" ? Number.NaN : Number(value);
+		return (Number.isFinite(number) ? number : fallback) / 100;
+	};
 	const transformation = (group) => ({
 		type: values[`favicon_${group}_type`],
 		backgroundColor: values[`favicon_${group}_bg`] || "#ffffff",
-		backgroundRadius: values[`favicon_${group}_radius`] / 100,
-		imageScale: values[`favicon_${group}_scale`] / 100,
-		brightness: values[`favicon_${group}_brightness`] / 100,
+		backgroundRadius: percentage(values[`favicon_${group}_radius`], 0),
+		imageScale: percentage(values[`favicon_${group}_scale`], 100),
+		brightness: percentage(values[`favicon_${group}_brightness`], 100),
 	});
 	return {
 		icon: {

@@ -25,11 +25,13 @@ function init(form) {
 	const uploads = new Map();
 	/** Optional slots to delete on save. */
 	const removed = new Set();
-	/** slot → counter, bumped on every choice, removal and save: an icon load that finishes late is dropped. */
+	/** slot → counter, bumped on every choice and removal: an icon load that finishes late is dropped. */
 	const revisions = new Map();
 	const bump = (slot) => revisions.set(slot, (revisions.get(slot) ?? 0) + 1).get(slot);
 	let busy = false;
 	let queued = false;
+	let loading = 1;
+	let previewFailed = false;
 
 	// --- Reading the form ----------------------------------------------------
 
@@ -71,6 +73,7 @@ function init(form) {
 	const svgUrl = (svg) => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
 
 	function setStatus(kind, content) {
+		previewFailed = kind === "error" && content === msg.preview_failed;
 		status.dataset.kind = kind;
 		if (Array.isArray(content)) {
 			const list = document.createElement("ul");
@@ -91,7 +94,11 @@ function init(form) {
 			thumb.replaceChildren(...(slot ? [image(slot.dataUrl)] : []));
 		}
 		for (const own of all("[data-own]")) own.toggleAttribute("data-has-icon", slots.has(own.dataset.own));
-		for (const label of all("[data-file-label]")) label.textContent = slots.has(label.dataset.fileLabel) ? msg.replace : msg.choose;
+		for (const label of all("[data-file-label]")) {
+			label.textContent = slots.has(label.dataset.fileLabel) ? msg.replace : msg.choose;
+			const input = form.querySelector(`input[type=file][data-slot="${label.dataset.fileLabel}"]`);
+			input.setAttribute("aria-label", `${input.dataset.label}: ${label.textContent}`);
+		}
 		form.querySelector("[data-source-name]").textContent = master?.name ?? "";
 		form.querySelector("[data-source-info]").textContent = master ? [master.type.toUpperCase(), master.folder ?? msg.not_saved_yet].join(" · ") : "";
 		const png = master?.type === "png";
@@ -103,12 +110,18 @@ function init(form) {
 	function ago(timestamp) {
 		const seconds = Math.round(timestamp - Date.now() / 1000);
 		const [unit, size] = [["day", 86400], ["hour", 3600], ["minute", 60]].find(([, span]) => Math.abs(seconds) >= span) ?? ["minute", 60];
-		if (Math.abs(seconds) >= 30 * 86400) return new Date(timestamp * 1000).toLocaleDateString(lang);
 		return new Intl.RelativeTimeFormat(lang, { numeric: "auto" }).format(Math.trunc(seconds / size), unit);
 	}
 
+	function renderGeneratedAt() {
+		const old = Date.now() / 1000 - state.generatedAt > 30 * 86400;
+		form.querySelector("[data-generated]").textContent = state.generatedAt
+			? (old ? msg.generated_on : msg.generated_at).replace("{0}", old ? new Date(state.generatedAt * 1000).toLocaleDateString(lang) : ago(state.generatedAt))
+			: msg.never_generated;
+	}
+
 	function renderFiles() {
-		form.querySelector("[data-generated]").textContent = state.generatedAt ? msg.generated_at.replace("{0}", ago(state.generatedAt)) : msg.never_generated;
+		renderGeneratedAt();
 		form.querySelector("[data-files]").replaceChildren(
 			...state.files.map((name) => {
 				const link = Object.assign(document.createElement("a"), { href: `/${name}?t=${state.generatedAt ?? ""}`, textContent: name, target: "_blank" });
@@ -121,9 +134,10 @@ function init(form) {
 
 	function render() {
 		renderSources();
-		saveButton.disabled = busy || !slots.has("favicon");
-		if (!slots.has("favicon")) return;
+		saveButton.disabled = busy || loading > 0 || !slots.has("favicon");
 		const vals = values();
+		form.elements["settings[favicon_app_title]"].placeholder = vals.favicon_short_name || state.siteName;
+		if (!slots.has("favicon")) return;
 		const settings = buildSettings(vals);
 		const drawn = previews(masterIcon(vals), settings, adapter);
 		for (const target of all("[data-preview]")) target.replaceChildren(image(svgUrl(drawn[target.dataset.preview])));
@@ -136,6 +150,7 @@ function init(form) {
 			.split("\n")
 			.map((line) => (line.includes("apple-mobile-web-app-title") ? "<?= Ynamite\\ViteRex\\Favicon::metaTags() ?>" : line))
 			.join("\n");
+		if (previewFailed) setStatus("info", "");
 	}
 
 	function schedule() {
@@ -148,6 +163,7 @@ function init(form) {
 			} catch (error) {
 				console.error("[viterex] favicon preview failed", error);
 				for (const target of all("[data-preview]")) target.replaceChildren();
+				form.querySelector("[data-markup]").value = "";
 				saveButton.disabled = true;
 				setStatus("error", msg.preview_failed);
 			}
@@ -157,11 +173,13 @@ function init(form) {
 	// --- Source icons --------------------------------------------------------
 
 	async function chooseFile(slot, file) {
+		if (busy) return;
 		const type = file.type === MIME.svg || /\.svg$/i.test(file.name) ? "svg" : file.type === MIME.png || /\.png$/i.test(file.name) ? "png" : null;
 		if (!type) return setStatus("error", msg.not_svg_or_png);
 		if (file.size > state.maxSourceBytes) return setStatus("error", msg.too_large);
 		const revision = bump(slot);
-		let chosen;
+		loading++;
+		saveButton.disabled = true;
 		let upload = file;
 		try {
 			let bytes = new Uint8Array(await file.arrayBuffer());
@@ -173,16 +191,18 @@ function init(form) {
 			let binary = "";
 			for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
 			const dataUrl = `data:${MIME[type]};base64,${btoa(binary)}`;
-			chosen = { type, name: file.name, dataUrl, icon: await loadIcon(dataUrl, adapter) };
+			const chosen = { type, name: file.name, dataUrl, icon: await loadIcon(dataUrl, adapter) };
+			if (revisions.get(slot) !== revision) return;
+			slots.set(slot, chosen);
+			uploads.set(slot, upload);
+			removed.delete(slot);
+			setStatus("info", "");
 		} catch {
-			return revisions.get(slot) === revision ? setStatus("error", msg.not_svg_or_png) : undefined;
+			if (revisions.get(slot) === revision) setStatus("error", msg.not_svg_or_png);
+		} finally {
+			loading--;
+			schedule();
 		}
-		if (revisions.get(slot) !== revision) return;
-		slots.set(slot, chosen);
-		uploads.set(slot, upload);
-		removed.delete(slot);
-		setStatus("info", "");
-		schedule();
 	}
 
 	// --- Events --------------------------------------------------------------
@@ -211,6 +231,24 @@ function init(form) {
 		if (file) chooseFile(input.dataset.slot, file);
 	});
 
+	const source = form.querySelector(".vf-source");
+	for (const type of ["dragenter", "dragover"]) source.addEventListener(type, (event) => {
+		if (!event.dataTransfer.types.includes("Files")) return;
+		event.preventDefault();
+		if (busy) return;
+		event.dataTransfer.dropEffect = "copy";
+		source.toggleAttribute("data-dragover", true);
+	});
+	source.addEventListener("dragleave", (event) => {
+		if (!source.contains(event.relatedTarget)) source.removeAttribute("data-dragover");
+	});
+	source.addEventListener("drop", (event) => {
+		event.preventDefault();
+		source.removeAttribute("data-dragover");
+		const file = event.dataTransfer.files[0];
+		if (file) chooseFile("favicon", file);
+	});
+
 	form.addEventListener("click", (event) => {
 		const button = event.target.closest?.("[data-remove]");
 		if (!button) return;
@@ -236,10 +274,10 @@ function init(form) {
 
 	form.addEventListener("submit", async (event) => {
 		event.preventDefault();
-		if (busy || !slots.has("favicon")) return;
+		if (busy || loading > 0 || !slots.has("favicon")) return;
+		if (!form.checkValidity()) return setStatus("error", msg.invalid_settings);
+		const focused = document.activeElement;
 		busy = true;
-		// An icon still loading when Save is pressed is not part of this save; drop it instead of mixing it in later.
-		for (const slot of state.slots) bump(slot);
 		setStatus("info", msg.saving);
 		try {
 			render();
@@ -254,7 +292,7 @@ function init(form) {
 			const result = await response.json().catch(() => null);
 			if (result?.ok) {
 				// The form was inert since submit, so everything in these two went out with the request.
-				for (const slot of uploads.keys()) Object.assign(slots.get(slot), { name: `${slot}.${slots.get(slot).type}`, folder: state.sources.favicon?.folder ?? state.sourceFolder });
+				for (const slot of uploads.keys()) Object.assign(slots.get(slot), { name: `${slot}.${slots.get(slot).type}`, folder: result.sourceFolder ?? state.sources.favicon?.folder ?? state.sourceFolder });
 				uploads.clear();
 				removed.clear();
 				state.generatedAt = result.generatedAt;
@@ -272,12 +310,16 @@ function init(form) {
 		} finally {
 			busy = false;
 			schedule();
+			requestAnimationFrame(() => {
+				if (form.contains(focused)) focused.focus();
+			});
 		}
 	});
 
 	// --- Start ---------------------------------------------------------------
 
 	renderFiles();
+	setInterval(renderGeneratedAt, 60000);
 	Promise.all(
 		Object.entries(state.sources).map(async ([slot, source]) => {
 			const revision = revisions.get(slot);
@@ -286,8 +328,11 @@ function init(form) {
 				if (revisions.get(slot) === revision) slots.set(slot, { ...source, icon });
 			} catch (error) {
 				console.error(`[viterex] ${source.name} could not be read`, error);
-				setStatus("error", msg.source_unreadable.replace("{0}", source.name));
+				if (revisions.get(slot) === revision) setStatus("error", msg.source_unreadable.replace("{0}", source.name));
 			}
 		}),
-	).then(schedule);
+	).finally(() => {
+		loading--;
+		schedule();
+	});
 }

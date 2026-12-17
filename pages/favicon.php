@@ -23,8 +23,13 @@ $siteName = (string) rex::getServerName();
 
 $dirs = FaviconStore::sourceDirs();
 $sources = [];
+$sourceWarnings = [];
 foreach (FaviconValidator::SLOTS as $slot) {
     $path = FaviconStore::find($dirs, $slot);
+    if ($path !== null && filesize($path) > FaviconValidator::MAX_SOURCE_BYTES) {
+        $sourceWarnings[] = rex_escape(basename($path)) . ': ' . $l('viterex_favicon_too_large');
+        continue;
+    }
     $bytes = $path !== null ? rex_file::get($path) : null;
     if ($bytes === null) {
         continue;
@@ -54,7 +59,7 @@ $icoPath = rex_path::frontend('favicon.ico');
 
 $msgKeys = [
     'choose', 'replace', 'saving', 'saved', 'session_expired', 'too_large', 'not_svg_or_png',
-    'png_no_color', 'generated_at', 'never_generated', 'save_failed', 'preview_failed', 'source_unreadable', 'not_saved_yet',
+    'png_no_color', 'generated_at', 'generated_on', 'never_generated', 'save_failed', 'preview_failed', 'source_unreadable', 'not_saved_yet', 'invalid_settings',
 ];
 $state = [
     'sources' => (object) $sources,
@@ -123,7 +128,7 @@ $file = static function (string $slot, string $label, bool $removable = true) us
     return '<div class="vf-field vf-own" data-own="' . $slot . '"><span class="vf-own-label">' . $l($label) . '</span>'
         . '<span class="vf-own-thumb" data-thumb="' . $slot . '"></span>'
         . '<label class="btn btn-default btn-xs vf-file"><span data-file-label="' . $slot . '">' . $l('viterex_favicon_choose') . '</span>'
-        . '<input type="file" data-slot="' . $slot . '" accept=".svg,.png,image/svg+xml,image/png" aria-label="' . $l($label) . ': ' . $l('viterex_favicon_choose') . '"></label>'
+        . '<input type="file" data-slot="' . $slot . '" data-label="' . $l($label) . '" accept=".svg,.png,image/svg+xml,image/png" aria-label="' . $l($label) . ': ' . $l('viterex_favicon_choose') . '"></label>'
         . ($removable ? '<button type="button" class="btn btn-default btn-xs" data-remove="' . $slot . '" aria-label="' . $l($label) . ': ' . $l('viterex_favicon_remove') . '">' . $l('viterex_favicon_remove') . '</button>' : '')
         . '</div>';
 };
@@ -140,6 +145,9 @@ $row = static fn(string $settings, string $preview): string
 
 // --- Notices -----------------------------------------------------------------
 
+foreach ($sourceWarnings as $warning) {
+    echo rex_view::warning($warning);
+}
 if (Server::isProductionDeployment() || Server::isStagingDeployment()) {
     echo rex_view::warning(rex_i18n::msg('viterex_favicon_stage_warning'));
 }
@@ -165,7 +173,8 @@ $sourceBody = '<div class="vf-source">'
     . '<small class="vf-hint" data-png-hint hidden>' . $l('viterex_favicon_png_no_color') . '</small></div>'
     . '<label class="btn btn-primary vf-file"><span data-file-label="favicon">'
     . $l(isset($sources['favicon']) ? 'viterex_favicon_replace' : 'viterex_favicon_choose') . '</span>'
-    . '<input type="file" data-slot="favicon" accept=".svg,.png,image/svg+xml,image/png"></label>'
+    . '<input type="file" data-slot="favicon" data-label="' . $l('viterex_favicon_section_source') . '" accept=".svg,.png,image/svg+xml,image/png" aria-label="'
+    . $l('viterex_favicon_section_source') . ': ' . $l(isset($sources['favicon']) ? 'viterex_favicon_replace' : 'viterex_favicon_choose') . '"></label>'
     . '</div>';
 
 $darkOptions = [

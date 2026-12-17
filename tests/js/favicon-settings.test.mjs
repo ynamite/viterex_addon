@@ -14,6 +14,28 @@ test("percentages become fractions for every platform", () => {
 	assert.equal(s.path, "/");
 });
 
+test("missing and non-numeric percentages use defaults on every platform", () => {
+	for (const value of [undefined, null, "", " ", "invalid", "12px", "Infinity", Number.NaN]) {
+		const values = { ...base };
+		for (const group of ["desktop", "dark", "touch", "manifest"]) {
+			for (const field of ["radius", "scale", "brightness"]) values[`favicon_${group}_${field}`] = value;
+		}
+		const { desktop, touch, webAppManifest } = toFaviconSettings(values, "Site").icon;
+		for (const transformation of [desktop.regularIconTransformation, desktop.darkIconTransformation, touch.transformation, webAppManifest.transformation]) {
+			assert.equal(transformation.backgroundRadius, 0);
+			assert.equal(transformation.imageScale, 1);
+			assert.equal(transformation.brightness, 1);
+		}
+	}
+});
+
+test("zero percentages stay zero", () => {
+	const { transformation } = toFaviconSettings({ ...base, favicon_touch_radius: "0", favicon_touch_scale: 0, favicon_touch_brightness: "0" }, "Site").icon.touch;
+	assert.equal(transformation.backgroundRadius, 0);
+	assert.equal(transformation.imageScale, 0);
+	assert.equal(transformation.brightness, 0);
+});
+
 test("names fall back: app title → short name → site name", () => {
 	let s = toFaviconSettings(base, "Site");
 	assert.equal(s.icon.webAppManifest.name, "Site");

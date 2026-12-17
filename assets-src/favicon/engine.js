@@ -121,9 +121,16 @@ export async function loadIcon(dataUrl, adapter) {
 	if (dataUrl.startsWith("data:image/svg+xml")) {
 		const comma = dataUrl.indexOf(",");
 		const data = dataUrl.slice(comma + 1);
-		const svg = dataUrl.slice(0, comma).includes(";base64")
-			? new TextDecoder().decode(Uint8Array.from(atob(data), (char) => char.charCodeAt(0)))
-			: decodeURIComponent(data);
+		let svg;
+		if (/;base64/i.test(dataUrl.slice(0, comma))) {
+			svg = new TextDecoder().decode(Uint8Array.from(atob(data), (char) => char.charCodeAt(0)));
+		} else {
+			try {
+				svg = decodeURIComponent(data);
+			} catch {
+				svg = data;
+			}
+		}
 		return stringToSvg(sanitizeSvg(svg), adapter);
 	}
 	return dataUrlToSvg(dataUrl, adapter);
@@ -144,6 +151,7 @@ export function recolor(icon, hex, adapter) {
 	};
 	const width = size(icon.attr("width"), box.width);
 	const height = size(icon.attr("height"), box.height);
+	if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) throw new Error("SVG has no size");
 	const colored = adapter.createSvg().size(width, height).viewbox(0, 0, width, height);
 	// Color the rendered alpha to preserve masks/clip paths and override all source paints.
 	const filter = colored.defs().element("filter").attr({ filterUnits: "userSpaceOnUse", x: 0, y: 0, width, height });
