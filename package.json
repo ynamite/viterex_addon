@@ -1,6 +1,6 @@
 {
   "name": "viterex-assets",
-  "version": "3.5.13",
+  "version": "3.6.0",
   "description": "Asset build for ViteRex Addon",
   "scripts": {
     "version:sync": "node scripts/sync-version.js",

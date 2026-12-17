@@ -1,24 +1,38 @@
 # Changelog
 
-## Unreleased
+## **Version 3.6.0**
 
 ### Added
 
-- **Favicon foreground color** (`favicon_fg_color`): optional validated hex color on the Favicon page, exported to
-  `structure.json` and included in the cache hash. Recolors the main SVG for all platforms while preserving transparency,
-  masks and clip paths, including icons with CSS class paints. Specific dark icons keep their colors; PNG sources warn once.
-- **Automatic offline favicon generation** from `<assets_source_dir>/img/favicon.svg` / `.png` (or named
-  `favicon-*` variants) on Vite dev start and build, using RealFaviconGenerator's Node engine. Writes the seven
-  standard RFG files to `public_dir`, uses REDAXO's server name for app names, and caches source/settings/version
-  hashes in `<cache_dir>/favicon.json`. Missing sources leave static favicons alone; missing dependencies or
-  generation errors warn without failing the build. Templates keep their static favicon tags.
-- **Favicon page** (ViteRex → Favicon) for an optional hex theme color and short app name (falls back to the REDAXO server name).
-  Mirrored to `structure.json`; RFG uses them for manifest colors, the short name and touch title, with cache
-  invalidation on changes. `Ynamite\ViteRex\Favicon::metaTags()` emits escaped theme-color and Apple app-title tags.
-- **Favicon appearance**: per-platform RFG transformations for desktop, dark mode, Apple touch icons and the web app
-  manifest, with validated percentage controls and RFG defaults. Optional `favicon-dark.svg|png` / `favicon-*-dark.svg|png`
-  sources are excluded from regular selection; missing specific dark icons warn and fall back to the regular icon.
-  Nested `favicon_icon` settings and dark source bytes invalidate the generation cache. Fixed the escaped source-path notice.
+- **Favicon editor** (ViteRex → Favicon), modelled on realfavicongenerator.net. Choose a source icon (SVG or PNG, up to
+  1 MB), adjust it per platform and watch the result in live previews: browser tab light and dark, Google result, iOS
+  home screen, Android home screen with the maskable safe zone. Each platform offers the transformations None,
+  Background (color, corner radius, image size), Brightness and Invert; desktop has a dark-mode icon (none, regular,
+  specific), iOS and the web app manifest can use their own icon. An optional icon color recolors an SVG source in a
+  single color while keeping transparency, masks and clip paths.
+- **Save & generate** writes `favicon.ico`, `favicon.svg`, `favicon-96x96.png`, `apple-touch-icon.png`,
+  `web-app-manifest-192x192.png`, `web-app-manifest-512x512.png` and `site.webmanifest` to the webroot
+  (`rex_path::frontend()`) at once. Generation runs in the browser with the RealFaviconGenerator engine bundled into the
+  addon: no Node, no dev-server restart, no build, and no new dependency in your project. Previews are drawn by the same
+  engine and settings that produce the files.
+- **Source icons live in the project**: `<assets_source_dir>/img/favicon.svg|png`, plus optional `favicon-dark.*`,
+  `favicon-touch.*` and `favicon-manifest.*`. A file already there is picked up. When that folder is not writable the
+  addon data folder is used. SVG sources are cleaned on save and refused if they still carry scripts.
+- **Settings backup** `favicon.json` beside the source icons, overwritten on every save. When it differs from the
+  settings in the database, the page offers **Load settings from file**.
+- **`Ynamite\ViteRex\Favicon::metaTags()`** emits escaped `theme-color` (when set) and `apple-mobile-web-app-title`
+  tags. The app title falls back to the short name, then to the REDAXO server name. Templates keep their static favicon
+  `<link>` tags; the page shows the markup to copy.
+- Manifest name, iOS app title and manifest background color are separate settings (`favicon_name`,
+  `favicon_app_title`, `favicon_manifest_bg_color`).
+- On a ydeploy staging or production stage the page warns that the next deploy replaces generated files unless they are
+  committed.
+
+### Notes
+
+- Existing favicon files in the webroot are overwritten without a backup.
+- Uploads are admin-only and CSRF-protected; generated files are accepted only under the seven fixed names and checked
+  by content; files are written through a temp file and rename, so a failed write never truncates an existing file.
 
 ## **Version 3.5.13**
 
