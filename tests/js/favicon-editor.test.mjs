@@ -252,3 +252,19 @@ test("file drags prevent navigation everywhere while text drops keep their defau
 	assert.equal(locked.loads.length, 1);
 	await saving;
 });
+
+test("document drop guard leaves file inputs and detached editors alone", async () => {
+	const e = editor();
+	await e.flush();
+	for (const type of ["dragover", "drop"]) {
+		const input = { closest: (selector) => selector === "input[type=file]" ? input : null };
+		for (const target of [undefined, input, { closest: (selector) => input.closest(selector) }]) {
+			for (const connected of [true, false]) {
+				e.form.isConnected = connected;
+				let prevented = false;
+				e.document.emit(type, { target, preventDefault() { prevented = true; }, dataTransfer: { types: ["Files"] } });
+				assert.equal(prevented, connected && target === undefined);
+			}
+		}
+	}
+});

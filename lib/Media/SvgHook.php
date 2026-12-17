@@ -46,7 +46,7 @@ final class SvgHook
     public static function resolveEntities(string $svg): ?string
     {
         $doctype = <<<'REGEX'
-~<!DOCTYPE\s+svg\b(?:[^<>"'\[\]]|"[^"]*"|'[^']*')*\[((?:[^"']|"[^"]*"|'[^']*')*)\]\s*>~s
+~<!DOCTYPE\s+svg\b(?:[^<>"'\[\]]|"[^"]*"|'[^']*')*\[((?:[^"'\]]|"[^"]*"|'[^']*')*)\]\s*>~s
 REGEX;
         if (!preg_match($doctype, $svg, $match, PREG_OFFSET_CAPTURE)) {
             return null;
@@ -68,7 +68,7 @@ REGEX;
 
     public static function neutralize(string $svg): string
     {
-        return FaviconValidator::svgError($svg) === 'unsafe'
+        return FaviconValidator::svgError($svg) !== null
             ? '<svg xmlns="http://www.w3.org/2000/svg"/>'
             : $svg;
     }
@@ -103,7 +103,7 @@ REGEX;
                 return;
             }
             $optimized = (new PhpOptimizer())->optimize($svg);
-            if (FaviconValidator::svgError($optimized) === 'unsafe' && ($resolved = self::resolveEntities($svg)) !== null) {
+            if (FaviconValidator::svgError($optimized) !== null && ($resolved = self::resolveEntities($svg)) !== null) {
                 $optimized = (new PhpOptimizer())->optimize($resolved);
             }
             $safe = self::neutralize($optimized);

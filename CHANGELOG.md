@@ -36,8 +36,8 @@
 
 ### Fixed
 
-- **Security: media pool SVG uploads** that remain unsafe after cleaning are replaced with an empty SVG and logged as a
-  warning with the filename. Classic Illustrator entity DOCTYPEs containing only plain strings are converted before cleaning.
+- **Security: media pool SVG uploads** that are not well-formed or remain unsafe after cleaning are replaced with an empty SVG
+  and logged as a warning with the filename. Classic Illustrator entity DOCTYPEs containing only plain strings are converted before cleaning.
 
 ### Notes
 

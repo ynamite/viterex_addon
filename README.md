@@ -439,7 +439,7 @@ Mit einem eigenen Dark-Mode-Icon führt die Engine beide Icons in einer `favicon
 
 Bestehende Favicon-Dateien im Webroot werden ohne Rückfrage überschrieben. Committe die erzeugten Dateien, die Quell-Icons und `favicon.json` wie jede andere Projektdatei.
 
-Die sieben Dateien werden ins Webroot geschrieben. Die Tags aus `Favicon::metaTags()` zeigen auf dieses Webroot, auch in einem Unterverzeichnis. Root-absolut bleiben die Icon-Pfade im `site.webmanifest` (`/web-app-manifest-…png`) und die Standardanfrage der Browser nach `/favicon.ico`: Liegt REDAXO in einem Unterverzeichnis, kopiere diese Dateien zusätzlich ins Domain-Root.
+Die sieben Dateien werden ins Webroot geschrieben. Die Tags aus `Favicon::metaTags()` zeigen mit root-absoluten URLs auf das Webroot der Installation, auch in einem Unterverzeichnis. Root-absolut bleiben die Icon-Pfade im `site.webmanifest` (`/web-app-manifest-…png`) und die Standardanfrage der Browser nach `/favicon.ico`: Liegt REDAXO in einem Unterverzeichnis, kopiere diese Dateien zusätzlich ins Domain-Root.
 
 Die Vite-Kopierfunktion nimmt `favicon.json` nicht in den öffentlichen Build auf.
 
@@ -484,7 +484,7 @@ In **dev** ist der Mediapool-Upload-Hook ein No-op — kein SVGO-Shell-out bei j
 
 **Cache**: Beide Pfade (Vite-Build + Console-Command) teilen sich `<cache_dir>/svg-optimized.json`. SHA1 der optimierten Bytes pro Datei; bereits optimale Files werden in Folge-Runs übersprungen. `bin/console viterex:optimize-svgs --force` ignoriert den Cache.
 
-**Idempotent / Fail-open**: SVGO-Output round-trippt unverändert; Cache verhindert dass das überhaupt bemerkt wird. Bei jedem Fehler bleibt die Datei unverändert. Beim Mediapool-Upload werden klassische Illustrator-Exporte mit reinen Text-Entities im DOCTYPE konvertiert; bleibt ein Upload danach unsicher, wird er durch ein leeres SVG ersetzt und mit Dateiname als Warnung protokolliert (exportiere ihn erneut ohne Skripte).
+**Idempotent / Fail-open**: SVGO-Output round-trippt unverändert; Cache verhindert dass das überhaupt bemerkt wird. Die Optimierer selbst lassen die Datei bei Fehlern unverändert. Beim Mediapool-Upload werden klassische Illustrator-Exporte mit reinen Text-Entities im DOCTYPE konvertiert; ist ein Upload nicht wohlgeformt oder nach der Bereinigung weiterhin unsicher, wird er durch ein leeres SVG ersetzt und mit Dateiname als Warnung protokolliert. Ein leeres Mediapool-SVG bedeutet, dass die Datei nicht wohlgeformt war oder aktive Inhalte enthielt. Exportiere sie erneut als reines SVG.
 
 **npm-Dep**: `svgo` wird per `install.php` in die `package.json` des Projekts gemerged. Beim Upgrade von v3.2.x erscheint es automatisch in `devDependencies`; ein einmaliges `npm install` aktiviert die Optimierung. In der Lücke davor warnt das Vite-Plugin und macht nichts (kein Crash).
 

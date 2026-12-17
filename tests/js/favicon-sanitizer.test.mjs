@@ -15,8 +15,8 @@ test("sanitizeSvg hardenings in a real XML/HTML browser parser", { skip: !exists
 	const dir = await mkdtemp(join(tmpdir(), "viterex-sanitizer-"));
 	try {
 		const source = await readFile(new URL("../../assets-src/favicon/engine.js", import.meta.url), "utf8");
-		const sanitizer = source.slice(source.indexOf("const SVG_NAMESPACE"), source.indexOf("/** Source icon"))
-			.replace("export function", "function");
+		const sanitizer = source.slice(source.indexOf("export function isolateSvg("), source.indexOf("/** Source icon"))
+			.replaceAll("export function", "function");
 		const html = `<!doctype html><pre id="result"></pre><script>
 ${sanitizer}
 const results = [];
@@ -27,6 +27,12 @@ const check = (name, run) => {
 const assert = (condition) => { if (!condition) throw new Error("Assertion failed"); };
 const svg = (content) => '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">' + content + '</svg>';
 const parse = (text) => new DOMParser().parseFromString(text, "image/svg+xml");
+check("isolation rewrites padded href and xlink:href references", () => {
+	const doc = parse(isolateSvg(svg('<path id="mark"/><use href=" #mark "/><use xlink:href=" #mark "/>'), "dark"));
+	assert(doc.querySelector('path').id === 'dark-mark');
+	assert(doc.querySelector('use').getAttribute('href') === '#dark-mark');
+	assert(doc.querySelectorAll('use')[1].getAttributeNS('http://www.w3.org/1999/xlink', 'href') === '#dark-mark');
+});
 check("accepts 100 descendants and refuses 101", () => {
 	const nested = (count) => svg('<g>'.repeat(count) + '</g>'.repeat(count));
 	assert(parse(sanitizeSvg(nested(100))).querySelectorAll('g').length === 100);

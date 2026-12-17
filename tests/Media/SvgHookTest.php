@@ -17,15 +17,17 @@ final class SvgHookTest extends TestCase
 <!ENTITY label "Illustrator">
 ]><svg xmlns="http://www.w3.org/2000/svg" xmlns:x="&ns_extend;" xmlns:i="&ns_ai;" viewBox="0 0 10 10"><title>&label;</title><path d="M0 0h10v10z"/></svg>
 SVG;
-        $resolved = SvgHook::resolveEntities($svg);
-        $this->assertNotNull($resolved);
-        $this->assertStringNotContainsString('<!DOCTYPE', $resolved);
-        $this->assertStringNotContainsString('&ns_', $resolved);
-        $this->assertStringContainsString('xmlns:x="http://ns.adobe.com/Extensibility/1.0/"', $resolved);
-        $this->assertStringContainsString('<title>Illustrator</title>', $resolved);
-        $safe = SvgHook::neutralize((new PhpOptimizer())->optimize($resolved));
-        $this->assertNotSame('<svg xmlns="http://www.w3.org/2000/svg"/>', $safe);
-        $this->assertStringContainsString('<path', $safe);
+        foreach ([$svg, str_replace('<title>', '<style><![CDATA[.a{fill:#f00}]]></style><title>', $svg)] as $export) {
+            $resolved = SvgHook::resolveEntities($svg);
+            $this->assertNotNull($resolved);
+            $this->assertStringNotContainsString('<!DOCTYPE', $resolved);
+            $this->assertStringNotContainsString('&ns_', $resolved);
+            $this->assertStringContainsString('xmlns:x="http://ns.adobe.com/Extensibility/1.0/"', $resolved);
+            $this->assertStringContainsString('<title>Illustrator</title>', $resolved);
+            $safe = SvgHook::neutralize((new PhpOptimizer())->optimize($resolved));
+            $this->assertNotSame('<svg xmlns="http://www.w3.org/2000/svg"/>', $safe);
+            $this->assertStringContainsString('<path', $safe);
+        }
     }
 
     public function testUnsafeEntityDeclarationsAreNeverResolved(): void
@@ -68,8 +70,18 @@ SVG;
         $this->assertSame($svg, SvgHook::neutralize($svg));
     }
 
-    public function testLeavesMalformedSvgUnchanged(): void
+    public function testNeutralizesMalformedSvg(): void
     {
-        $this->assertSame('<svg', SvgHook::neutralize('<svg'));
+        foreach (['<svg', '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg><junk'] as $svg) {
+            $this->assertSame('<svg xmlns="http://www.w3.org/2000/svg"/>', SvgHook::neutralize($svg));
+        }
+    }
+
+    public function testNeutralizesMalformedResolvedEntityWithScript(): void
+    {
+        $svg = '<!DOCTYPE svg [<!ENTITY x "--">]><svg xmlns="http://www.w3.org/2000/svg"><!-- &x; --><script>alert(1)</script></svg>';
+        $resolved = SvgHook::resolveEntities($svg);
+        $this->assertNotNull($resolved);
+        $this->assertSame('<svg xmlns="http://www.w3.org/2000/svg"/>', SvgHook::neutralize((new PhpOptimizer())->optimize($resolved)));
     }
 }

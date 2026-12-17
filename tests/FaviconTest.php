@@ -37,6 +37,27 @@ namespace Ynamite\ViteRex\Tests {
             $this->assertSame('Server', Favicon::appTitle('', '', 'Server'));
         }
 
+        public function testBaseUrlResolvesFrontendPathsAgainstTheFrontController(): void
+        {
+            foreach ([
+                ['./', '/index.php', '/'],
+                ['./', '/sub/index.php', '/sub/'],
+                ['../', '/sub/redaxo/index.php', '/sub/'],
+                ['../', '/redaxo/index.php', '/'],
+                ['/', '/anything.php', '/'],
+                ['/custom', '/anything.php', '/custom/'],
+                ['https://cdn.example/x/', '/anything.php', 'https://cdn.example/x/'],
+                ['/custom///', '/index.php', '/custom/'],
+                ['https://cdn.example/x///', '/index.php', 'https://cdn.example/x/'],
+                ['../../', '/sub/admin/redaxo/index.php', '/sub/'],
+                ['../../../', '/redaxo/index.php', '/'],
+                ['./icons', '/sub/index.php', '/sub/icons/'],
+                ['./', '\\sub\\index.php', '/sub/'],
+            ] as [$frontend, $script, $expected]) {
+                $this->assertSame($expected, Favicon::baseUrl($frontend, $script), $frontend . ' at ' . $script);
+            }
+        }
+
         public function testBuildMetaTagsIncludesThemeColorAndShortName(): void
         {
             $this->assertSame(

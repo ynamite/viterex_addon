@@ -72,13 +72,21 @@ function detectTlsCerts(cwd) {
 	return null;
 }
 
-export function resolveCopyTargets(structure) {
+export function resolveCopyTargets(structure, cwd = process.cwd()) {
 	const dirs = (structure.copy_dirs || "img")
 		.split(",")
 		.map((d) => d.trim())
 		.filter(Boolean);
 	const sourceRel = (structure.assets_source_dir || "src/assets").replace(/^\/+|\/+$/g, "");
-	return dirs.map((dir) => ({
+	return dirs.filter((dir) => {
+		const sourceDir = path.resolve(cwd, sourceRel, dir);
+		if (!fs.existsSync(sourceDir)) return true;
+		const backup = path.resolve(cwd, sourceRel, "img/favicon.json");
+		return fs.readdirSync(sourceDir, { recursive: true }).some((file) => {
+			const source = path.resolve(sourceDir, file);
+			return source !== backup && fs.statSync(source).isFile();
+		});
+	}).map((dir) => ({
 		// `**/*`, not `*`: subfolders (`img/icons/…`) must ship too, or
 		// Assets::inline()/url() find nothing in a build.
 		src: [`${sourceRel}/${dir}/**/*`, `!${sourceRel}/img/favicon.json`],
@@ -468,7 +476,7 @@ export default function viterex(options = {}) {
 			},
 		});
 
-		const copyTargets = resolveCopyTargets(structure);
+		const copyTargets = resolveCopyTargets(structure, cwd);
 		if (copyTargets.length > 0) {
 			// Optimize SVGs en route when the toggle is on. Other file types pass
 			// through unchanged. Loader is shared with the source-tree mutator.
@@ -490,7 +498,7 @@ export default function viterex(options = {}) {
 					};
 				}
 			}
-			plugins.push(viteStaticCopy({ targets: copyTargets, silent: true }));
+			plugins.push(viteStaticCopy({ targets: copyTargets }));
 		}
 	}
 

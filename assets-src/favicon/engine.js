@@ -106,8 +106,9 @@ export function isolateSvg(text, prefix) {
 				(name) => classes.has(name) ? `${prefix}-${name}` : name));
 		}
 		for (const attribute of element.attributes) {
-			const id = attribute.value.slice(1);
-			attribute.value = attribute.localName === "href" && attribute.value.startsWith("#") && ids.has(id)
+			const value = attribute.value.trim();
+			const id = value.slice(1);
+			attribute.value = attribute.localName === "href" && value.startsWith("#") && ids.has(id)
 				? `#${ids.get(id)}` : rewriteUrls(attribute.value);
 		}
 	}

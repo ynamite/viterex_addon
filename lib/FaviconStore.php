@@ -103,7 +103,7 @@ final class FaviconStore
                 $modified = @filemtime($path);
                 $json = @file_get_contents($path);
                 $values = $json === false ? null : json_decode($json, true);
-                if (is_array($values) && $modified !== false && ($newest === null || $modified > $newest)) {
+                if (is_array($values) && $values !== [] && !array_is_list($values) && $modified !== false && ($newest === null || $modified > $newest)) {
                     $backup = $values;
                     $newest = $modified;
                 }

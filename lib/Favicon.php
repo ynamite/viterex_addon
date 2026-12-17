@@ -13,6 +13,25 @@ final class Favicon
         return $appTitle !== '' ? $appTitle : ($shortName !== '' ? $shortName : $serverName);
     }
 
+    public static function baseUrl(string $frontendUrl, string $scriptName): string
+    {
+        if (str_starts_with($frontendUrl, '/') || str_contains($frontendUrl, '://')) {
+            return rtrim($frontendUrl, '/') . '/';
+        }
+        $parts = array_filter(
+            explode('/', dirname(str_replace('\\', '/', $scriptName))),
+            static fn (string $part): bool => $part !== '' && $part !== '.',
+        );
+        foreach (explode('/', $frontendUrl) as $part) {
+            if ($part === '..') {
+                array_pop($parts);
+            } elseif ($part !== '' && $part !== '.') {
+                $parts[] = $part;
+            }
+        }
+        return '/' . ($parts === [] ? '' : implode('/', $parts) . '/');
+    }
+
     /** Tag per generated file, in the order RealFaviconGenerator emits them. */
     private const LINKS = [
         'favicon-96x96.png' => '<link rel="icon" type="image/png" href="%s" sizes="96x96" />',
@@ -38,7 +57,7 @@ final class Favicon
             Config::get('favicon_theme_color'),
             self::appTitle(Config::get('favicon_app_title'), Config::get('favicon_short_name'), (string) rex::getServerName()),
             $files,
-            rex_url::frontend(),
+            self::baseUrl(rex_url::frontend(), (string) ($_SERVER['SCRIPT_NAME'] ?? '/index.php')),
         );
     }
 

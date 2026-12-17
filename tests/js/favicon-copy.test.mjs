@@ -6,19 +6,19 @@ import { test } from "node:test";
 import { runInNewContext } from "node:vm";
 import { glob } from "tinyglobby";
 
-// Load the pure seam without the plugin's project-only dependencies.
+// Load the copy-target seam without the plugin's project-only dependencies.
 const source = await fs.readFile(new URL("../../assets/viterex-vite-plugin.js", import.meta.url), "utf8");
 const seam = source.slice(source.indexOf("export function resolveCopyTargets("), source.indexOf("// Every dev server"));
-const { resolveCopyTargets } = await import(`data:text/javascript,${encodeURIComponent(seam)}`);
-const viterex = runInNewContext(
+const { resolveCopyTargets } = await import(`data:text/javascript,${encodeURIComponent('import fs from "node:fs"; import path from "node:path";\n' + seam)}`);
+const viterex = (cwd) => runInNewContext(
 	source.slice(source.indexOf("export default function viterex("), source.indexOf("/**\n * Tailwind 4")).replace("export default ", "") + "; viterex;",
 	{
-		process, path, resolveCopyTargets,
+		process: { cwd: () => cwd }, path, resolveCopyTargets,
 		loadStructureJson: () => ({ css_entry: "style.css", js_entry: "app.js", assets_sub_dir: "assets", svg_optimize_enabled: false }),
 		svgOptimizePlugin: () => null, hotFilePlugin: () => ({}), devIndexPlugin: () => ({}),
 		viteStaticCopy: (options) => ({ name: "copy", options }),
 	},
-);
+)({ refresh: false });
 
 test("static copy excludes only the source favicon backup", async () => {
 	const dir = await fs.mkdtemp(path.join(os.tmpdir(), "viterex-copy-"));
@@ -29,7 +29,7 @@ test("static copy excludes only the source favicon backup", async () => {
 			await fs.writeFile(target, "fixture");
 		}
 		for (const copy_dirs of [undefined, "img,fonts"]) {
-			const targets = resolveCopyTargets({ copy_dirs, assets_sub_dir: "assets" });
+			const targets = resolveCopyTargets({ copy_dirs, assets_sub_dir: "assets" }, dir);
 			const files = (await Promise.all(targets.map((target) => glob(target.src, { cwd: dir })))).flat().sort();
 			assert.deepEqual(files, [
 				...(copy_dirs ? ["src/assets/fonts/favicon.json"] : []),
@@ -42,22 +42,25 @@ test("static copy excludes only the source favicon backup", async () => {
 	}
 });
 
-test("static copy tolerates an image directory with only the backup or no files", async () => {
+test("static copy drops empty targets without silencing missing or populated sources", async () => {
 	const dir = await fs.mkdtemp(path.join(os.tmpdir(), "viterex-copy-empty-"));
+	const copy = () => viterex(dir).find((plugin) => plugin.name === "copy");
 	try {
+		// Missing directories retain the static-copy plugin's normal warning/error behaviour.
+		assert.equal(copy().options.targets.length, 1);
+		assert.equal(copy().options.silent, undefined);
 		const img = path.join(dir, "src/assets/img");
 		await fs.mkdir(img, { recursive: true });
-		for (const backup of [true, false]) {
-			if (backup) await fs.writeFile(path.join(img, "favicon.json"), "{}");
-			else await fs.unlink(path.join(img, "favicon.json"));
-			const { targets, silent } = viterex({ refresh: false }).find((plugin) => plugin.name === "copy").options;
-			for (const target of targets) {
-				const files = await glob(target.src, { cwd: dir, onlyFiles: true, dot: true, expandDirectories: true });
-				assert.deepEqual(files, []);
-				// vite-plugin-static-copy rejects an unmatched target unless silent is enabled.
-				assert.equal(silent, true);
-			}
-		}
+		assert.equal(copy(), undefined);
+		await fs.writeFile(path.join(img, "favicon.json"), "{}");
+		assert.equal(copy(), undefined);
+		await fs.mkdir(path.join(img, "icons"));
+		assert.equal(copy(), undefined);
+		await fs.writeFile(path.join(img, "icons/mark.svg"), "<svg/>");
+		const { targets, silent } = copy().options;
+		assert.equal(silent, undefined);
+		assert.equal(targets.length, 1);
+		assert.deepEqual(await glob(targets[0].src, { cwd: dir, onlyFiles: true }), ["src/assets/img/icons/mark.svg"]);
 	} finally {
 		await fs.rm(dir, { recursive: true, force: true });
 	}

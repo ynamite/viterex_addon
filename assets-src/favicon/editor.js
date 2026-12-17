@@ -244,6 +244,7 @@ function init(form) {
 		if (file) chooseFile("favicon", file);
 	});
 	for (const type of ["dragover", "drop"]) document.addEventListener(type, (event) => {
+		if (!form.isConnected || event.target?.closest?.("input[type=file]")) return;
 		if (event.dataTransfer.types.includes("Files")) event.preventDefault();
 	});
 

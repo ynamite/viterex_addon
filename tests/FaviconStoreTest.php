@@ -161,7 +161,7 @@ final class FaviconStoreTest extends TestCase
         FaviconStore::writeBackup($b, ['favicon_name' => 'valid']);
         touch($b . 'favicon.json', 1700000000);
 
-        foreach (['{invalid', 'null', '"text"'] as $json) {
+        foreach (['{invalid', 'null', '"text"', '[]', '["a"]'] as $json) {
             file_put_contents($a . 'favicon.json', $json);
             touch($a . 'favicon.json', 1700000010);
             $this->assertSame(['favicon_name' => 'valid'], FaviconStore::readBackup([$a, $b]));
