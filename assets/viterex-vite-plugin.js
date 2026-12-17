@@ -81,7 +81,7 @@ export function resolveCopyTargets(structure) {
 	return dirs.map((dir) => ({
 		// `**/*`, not `*`: subfolders (`img/icons/…`) must ship too, or
 		// Assets::inline()/url() find nothing in a build.
-		src: `${sourceRel}/${dir}/**/*`,
+		src: [`${sourceRel}/${dir}/**/*`, `!${sourceRel}/img/favicon.json`],
 		dest: `${structure.assets_sub_dir}/${dir}`,
 		// vite-plugin-static-copy v4 preserves the matched path's directory
 		// tree under `dest`. Strip only the source base (`src/assets/img`), so

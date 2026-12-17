@@ -36,7 +36,7 @@ jobs:
       - name: Install Node dependencies
         run: npm ci
 
-      - name: Build badge assets
+      - name: Build assets
         run: npm run build
 
       - name: Create release archive

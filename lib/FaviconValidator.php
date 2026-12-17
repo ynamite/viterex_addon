@@ -48,11 +48,18 @@ final class FaviconValidator
                     preg_match('/^(?:#[0-9a-fA-F]{6})?$/D', $value) === 1,
                 str_ends_with($key, '_type') => in_array($value, ['none', 'background', 'brightness', 'invert'], true),
                 $key === 'favicon_dark_icon' => in_array($value, ['none', 'regular', 'specific'], true),
-                default => preg_match('/^\d+(?:\.\d+)?$/D', $value) === 1
+                str_ends_with($key, '_radius'), str_ends_with($key, '_scale'), str_ends_with($key, '_brightness') =>
+                    preg_match('/^\d+(?:\.\d+)?$/D', $value) === 1
                     && (float) $value <= (str_ends_with($key, '_brightness') ? 200 : 100),
+                default => false,
             };
             $values[$key] = $value;
             if (!$valid) {
+                $errors[] = $key;
+            }
+        }
+        foreach (array_diff_key($input, $values) as $key => $value) {
+            if (is_string($key) && str_starts_with($key, 'favicon_')) {
                 $errors[] = $key;
             }
         }
@@ -162,6 +169,11 @@ final class FaviconValidator
             // RDF/Dublin Core <metadata> into favicon.svg, and editors add their own (inkscape:, sodipodi:).
             if ($node->namespaceURI === 'http://www.w3.org/1999/xhtml'
                 || in_array(strtolower($node->localName), ['script', 'foreignobject'], true)) {
+                return true;
+            }
+            $element = strtolower($node->localName);
+            if ((str_starts_with($element, 'set') || str_starts_with($element, 'animate'))
+                && str_ends_with(strtolower($node->getAttribute('attributeName')), 'href')) {
                 return true;
             }
             foreach ($node->attributes as $attribute) {

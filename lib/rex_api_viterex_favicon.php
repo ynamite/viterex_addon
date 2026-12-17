@@ -24,11 +24,11 @@ class rex_api_viterex_favicon extends rex_api_function
         $values = $settings['values'];
         $errors = [];
         foreach ($settings['errors'] as $key) {
-            $errors[] = rex_i18n::rawMsg('viterex_favicon_error_setting', $key);
+            $errors[] = rex_i18n::rawMsg('viterex_favicon_error_setting', $this->settingLabel($key));
         }
         foreach ($values as $key => $value) {
             if (json_encode($value) === false) {
-                $errors[] = rex_i18n::rawMsg('viterex_favicon_error_setting', $key);
+                $errors[] = rex_i18n::rawMsg('viterex_favicon_error_setting', $this->settingLabel($key));
             }
         }
 
@@ -74,8 +74,9 @@ class rex_api_viterex_favicon extends rex_api_function
             $errors[] = rex_i18n::rawMsg('viterex_favicon_error_generated');
         } else {
             foreach ($upload['name'] as $index => $name) {
-                $bytes = $this->uploadBytes($upload, $index);
+                $bytes = $this->uploadBytes($upload, $index, 5242880 + 1);
                 if (!is_string($name) || $bytes === null
+                    || strlen($bytes) > 5242880
                     || FaviconValidator::generatedError($name, $bytes) !== null
                     || isset($generated[$name])) {
                     $errors[] = rex_i18n::rawMsg('viterex_favicon_error_generated');
@@ -111,11 +112,7 @@ class rex_api_viterex_favicon extends rex_api_function
         foreach (FaviconValidator::GENERATED as $name) {
             $paths[] = $frontend . $name;
         }
-        foreach ($paths as $path) {
-            if (is_link($path) || (file_exists($path) && (!is_file($path) || !is_writable($path)))) {
-                $errors[] = rex_i18n::rawMsg('viterex_favicon_error_not_writable', $path);
-            }
-        }
+        $errors = array_merge($errors, $this->pathErrors($paths));
         $remove = array_diff($remove, array_keys($sources));
         foreach ($remove as $slot) {
             foreach ($dirs as $sourceDir) {
@@ -131,11 +128,22 @@ class rex_api_viterex_favicon extends rex_api_function
             $this->fail($errors);
         }
 
-        $dir = FaviconStore::writableDir($dirs);
+        // Select without creating directories until every path has passed pre-flight.
+        $dir = null;
+        foreach ($dirs as $candidate) {
+            $parent = rtrim($candidate, '/');
+            while (!file_exists($parent)) {
+                $parent = dirname($parent);
+            }
+            if (is_dir($parent) && is_writable($parent)) {
+                $dir = $candidate;
+                break;
+            }
+        }
         if ($dir === null) {
             $this->fail([rex_i18n::rawMsg('viterex_favicon_error_not_writable', implode(', ', $dirs))]);
         }
-        $paths = [];
+        $paths = [$dir . 'favicon.json'];
         foreach ($sources as $slot => $source) {
             $shadowed = FaviconStore::shadowedBy($dirs, $dir, $slot);
             if ($shadowed !== null) {
@@ -145,27 +153,27 @@ class rex_api_viterex_favicon extends rex_api_function
                 $paths[] = $dir . $slot . '.' . $type;
             }
         }
-        foreach ($paths as $path) {
-            if (is_link($path) || (file_exists($path) && (!is_file($path) || !is_writable($path)))) {
-                $errors[] = rex_i18n::rawMsg('viterex_favicon_error_not_writable', $path);
-            }
-        }
+        $errors = array_merge($errors, $this->pathErrors($paths));
         if ($errors !== []) {
             $this->fail($errors);
         }
 
-        try {
-            foreach ($sources as $slot => $source) {
-                if (!FaviconStore::put($dir, $slot, $source['type'], $source['bytes'])) {
-                    $this->fail([rex_i18n::rawMsg('viterex_favicon_error_not_writable', $dir)]);
-                }
-                FaviconStore::remove(array_values(array_diff($dirs, [$dir])), $slot);
+        $created = !is_dir($dir);
+        if (FaviconStore::writableDir([$dir]) === null) {
+            $this->fail([rex_i18n::rawMsg('viterex_favicon_error_not_writable', $dir)]);
+        }
+        if ($created) {
+            @chmod($dir, rex::getDirPerm());
+        }
+        foreach ($sources as $slot => $source) {
+            if (!FaviconStore::put($dir, $slot, $source['type'], $source['bytes'])) {
+                $this->fail([rex_i18n::rawMsg('viterex_favicon_error_not_writable', $dir)]);
             }
-            foreach ($remove as $slot) {
-                FaviconStore::remove($dirs, $slot);
-            }
-        } catch (RuntimeException $exception) {
-            $this->fail([rex_i18n::rawMsg('viterex_favicon_error_not_writable', $exception->getMessage())]);
+            @chmod($dir . $slot . '.' . $source['type'], rex::getFilePerm());
+            FaviconStore::remove(array_values(array_diff($dirs, [$dir])), $slot);
+        }
+        foreach ($remove as $slot) {
+            FaviconStore::remove($dirs, $slot);
         }
         foreach ($generated as $name => $bytes) {
             $path = rex_path::frontend($name);
@@ -177,13 +185,38 @@ class rex_api_viterex_favicon extends rex_api_function
         foreach ($values as $key => $value) {
             rex_config::set('viterex_addon', $key, $value);
         }
-        FaviconStore::writeBackup($dir, $values);
+        if (!FaviconStore::writeBackup($dir, $values)) {
+            $this->fail([rex_i18n::rawMsg('viterex_favicon_error_not_writable', $dir . 'favicon.json')]);
+        }
+        @chmod($dir . 'favicon.json', rex::getFilePerm());
 
         clearstatcache(true, rex_path::frontend('favicon.ico'));
         $this->respond(rex_response::HTTP_OK, [
             'ok' => true,
             'generatedAt' => filemtime(rex_path::frontend('favicon.ico')),
+            'sourceFolder' => trim(substr($dir, strlen(rex_path::base())), '/'),
         ]);
+    }
+
+    private function settingLabel(string $key): string
+    {
+        if (preg_match('/^favicon_(desktop|dark|touch|manifest)_(type|bg|radius|scale|brightness)$/D', $key, $match)) {
+            $section = $match[1] === 'dark' ? 'viterex_favicon_pane_dark' : 'viterex_favicon_section_' . $match[1];
+            return rex_i18n::rawMsg($section) . ': ' . rex_i18n::rawMsg('viterex_field_favicon_' . $match[2]);
+        }
+        $label = 'viterex_field_' . $key;
+        return rex_i18n::hasMsg($label) ? rex_i18n::rawMsg($label) : $key;
+    }
+
+    private function pathErrors(array $paths): array
+    {
+        $errors = [];
+        foreach ($paths as $path) {
+            if (is_link($path) || (file_exists($path) && (!is_file($path) || !is_writable($path)))) {
+                $errors[] = rex_i18n::rawMsg('viterex_favicon_error_not_writable', $path);
+            }
+        }
+        return $errors;
     }
 
     private function uploadBytes(array $upload, int|string $key, ?int $limit = null): ?string

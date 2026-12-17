@@ -62,6 +62,38 @@ final class FaviconStoreTest extends TestCase
         $this->assertFileDoesNotExist($a . 'favicon-touch.png');
     }
 
+    public function testPutRejectsUnknownSlotsAndTypesWithoutWriting(): void
+    {
+        [$a] = $this->dirs();
+        $this->assertFalse(FaviconStore::put($a, 'other', 'svg', 'x'));
+        $this->assertFalse(FaviconStore::put($a, 'favicon', 'php', 'x'));
+        $this->assertSame(['.', '..'], scandir($a));
+    }
+
+    public function testRemoveIgnoresUnknownSlotsAndDirectories(): void
+    {
+        [$a] = $this->dirs();
+        file_put_contents($a . 'other.svg', 'keep');
+        FaviconStore::remove([$a], 'other');
+        $this->assertFileExists($a . 'other.svg');
+        $this->assertSame('keep', file_get_contents($a . 'other.svg'));
+        mkdir($a . 'favicon.svg');
+        FaviconStore::remove([$a], 'favicon');
+        $this->assertDirectoryExists($a . 'favicon.svg');
+    }
+
+    public function testRemoveIgnoresUnlinkFailure(): void
+    {
+        if (function_exists('posix_geteuid') && posix_geteuid() === 0) {
+            $this->markTestSkipped('Root can unlink files in read-only directories.');
+        }
+        [$a] = $this->dirs();
+        file_put_contents($a . 'favicon.svg', 'keep');
+        chmod($a, 0o555);
+        FaviconStore::remove([$a], 'favicon');
+        $this->assertFileExists($a . 'favicon.svg');
+    }
+
     public function testRemoveDeletesInEveryDir(): void
     {
         [$a, $b] = $this->dirs();
@@ -73,6 +105,9 @@ final class FaviconStoreTest extends TestCase
 
     public function testWritableDirSkipsUnwritable(): void
     {
+        if (function_exists('posix_geteuid') && posix_geteuid() === 0) {
+            $this->markTestSkipped('Root can write to read-only directories.');
+        }
         [$a, $b] = $this->dirs();
         chmod($a, 0o555);
         $this->assertSame($b, FaviconStore::writableDir([$a, $b]));
@@ -96,8 +131,18 @@ final class FaviconStoreTest extends TestCase
         $this->assertSame(['favicon_desktop_type' => 'none', 'favicon_name' => 'VT'], FaviconStore::readBackup([$a, $b]));
     }
 
-    public function testShadowedByReportsUnremovableCopyInAnotherDir(): void
+    public function testBackupKeepsUnicodeAndSlashesReadable(): void
     {
+        [$a] = $this->dirs();
+        $this->assertTrue(FaviconStore::writeBackup($a, ['favicon_name' => 'Zürich / App']));
+        $this->assertSame("{\n    \"favicon_name\": \"Zürich / App\"\n}", file_get_contents($a . 'favicon.json'));
+    }
+
+    public function testShadowedByReportsOnlyEarlierUnremovableCopies(): void
+    {
+        if (function_exists('posix_geteuid') && posix_geteuid() === 0) {
+            $this->markTestSkipped('Root can write to read-only directories.');
+        }
         [$a, $b] = $this->dirs();
         file_put_contents($a . 'favicon.svg', '<svg/>');
         $this->assertNull(FaviconStore::shadowedBy([$a, $b], $b, 'favicon'));
@@ -105,6 +150,7 @@ final class FaviconStoreTest extends TestCase
         $this->assertSame($a . 'favicon.svg', FaviconStore::shadowedBy([$a, $b], $b, 'favicon'));
         $this->assertNull(FaviconStore::shadowedBy([$a, $b], $b, 'favicon-dark'));
         $this->assertNull(FaviconStore::shadowedBy([$a, $b], $a, 'favicon'));
+        $this->assertNull(FaviconStore::shadowedBy([$b, $a], $b, 'favicon'));
         chmod($a, 0o755);
     }
 
@@ -119,11 +165,32 @@ final class FaviconStoreTest extends TestCase
 
     public function testWriteFailsWithoutTouchingTheExistingFile(): void
     {
+        if (function_exists('posix_geteuid') && posix_geteuid() === 0) {
+            $this->markTestSkipped('Root can write to read-only directories.');
+        }
         [$a] = $this->dirs();
         file_put_contents($a . 'favicon.ico', 'old');
         chmod($a, 0o555);
         $this->assertFalse(FaviconStore::write($a . 'favicon.ico', 'new-bytes'));
         chmod($a, 0o755);
         $this->assertSame('old', file_get_contents($a . 'favicon.ico'));
+    }
+
+    public function testWriteCleansOnlyOldTemporaryFilesForItsTarget(): void
+    {
+        [$a] = $this->dirs();
+        $path = $a . 'favicon.ico';
+        file_put_contents($path . '.old.tmp', 'old');
+        touch($path . '.old.tmp', time() - 3601);
+        file_put_contents($path . '.fresh.tmp', 'fresh');
+        file_put_contents($a . 'favicon.svg.old.tmp', 'other');
+        touch($a . 'favicon.svg.old.tmp', time() - 7200);
+        mkdir($path . '.dir.tmp');
+        touch($path . '.dir.tmp', time() - 7200);
+        $this->assertTrue(FaviconStore::write($path, 'new'));
+        $this->assertFileDoesNotExist($path . '.old.tmp');
+        $this->assertFileExists($path . '.fresh.tmp');
+        $this->assertFileExists($a . 'favicon.svg.old.tmp');
+        $this->assertDirectoryExists($path . '.dir.tmp');
     }
 }

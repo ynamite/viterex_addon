@@ -32,7 +32,10 @@ final class FaviconStore
     {
         clearstatcache();
         foreach ($dirs as $other) {
-            if ($other !== $dir && !is_writable($other)) {
+            if ($other === $dir) {
+                break;
+            }
+            if (!is_writable($other)) {
                 $path = self::find([$other], $slot);
                 if ($path !== null) {
                     return $path;
@@ -44,6 +47,12 @@ final class FaviconStore
 
     public static function write(string $path, string $bytes): bool
     {
+        foreach (glob($path . '.*.tmp') ?: [] as $leftover) {
+            $modified = @filemtime($leftover);
+            if (is_file($leftover) && $modified !== false && $modified < time() - 3600) {
+                @unlink($leftover);
+            }
+        }
         $tmp = $path . '.' . bin2hex(random_bytes(4)) . '.tmp';
         if (@file_put_contents($tmp, $bytes) === strlen($bytes) && @rename($tmp, $path)) {
             return true;
@@ -54,6 +63,9 @@ final class FaviconStore
 
     public static function put(string $dir, string $slot, string $type, string $bytes): bool
     {
+        if (!in_array($slot, FaviconValidator::SLOTS, true) || !in_array($type, ['svg', 'png'], true)) {
+            return false;
+        }
         if (!self::write($dir . $slot . '.' . $type, $bytes)) {
             return false;
         }
@@ -63,11 +75,14 @@ final class FaviconStore
 
     public static function remove(array $dirs, string $slot): void
     {
+        if (!in_array($slot, FaviconValidator::SLOTS, true)) {
+            return;
+        }
         foreach ($dirs as $dir) {
             foreach (['svg', 'png'] as $type) {
                 $path = $dir . $slot . '.' . $type;
-                if (file_exists($path) && !@unlink($path)) {
-                    throw new \RuntimeException($path);
+                if (is_file($path)) {
+                    @unlink($path);
                 }
             }
         }
@@ -88,7 +103,7 @@ final class FaviconStore
     public static function writeBackup(string $dir, array $values): bool
     {
         ksort($values);
-        $json = json_encode($values, JSON_PRETTY_PRINT);
+        $json = json_encode($values, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         return $json !== false && self::write($dir . 'favicon.json', $json);
     }
 

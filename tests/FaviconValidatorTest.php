@@ -35,6 +35,33 @@ final class FaviconValidatorTest extends TestCase
         $this->assertSame('VT', $r['values']['favicon_name']);
     }
 
+    public function testRejectsUnknownFaviconKeys(): void
+    {
+        $r = FaviconValidator::settings(['favicon_unknown' => '50']);
+        $this->assertSame(['favicon_unknown'], $r['errors']);
+        $this->assertArrayNotHasKey('favicon_unknown', $r['values']);
+    }
+
+    public function testNonScalarSettingsUseDefaultsAndReportTheirKeys(): void
+    {
+        $r = FaviconValidator::settings(['favicon_desktop_radius' => [], 'favicon_touch_scale' => false]);
+        $this->assertSame(['favicon_desktop_radius', 'favicon_touch_scale'], $r['errors']);
+        $this->assertSame('70', $r['values']['favicon_desktop_radius']);
+        $this->assertSame('70', $r['values']['favicon_touch_scale']);
+    }
+
+    public function testHrefAnimationIsUnsafeButOpacityAnimationIsSafe(): void
+    {
+        foreach (['set', 'SeT', 'animate', 'ANIMATEMOTION', 'animateTransform'] as $element) {
+            foreach (['href', 'xlink:href', 'HREF'] as $attribute) {
+                $svg = '<svg xmlns="http://www.w3.org/2000/svg"><' . $element
+                    . ' attributeName="' . $attribute . '" to="javascript:alert(1)"/></svg>';
+                $this->assertSame('unsafe', FaviconValidator::svgError($svg), $svg);
+            }
+        }
+        $this->assertNull(FaviconValidator::svgError('<svg xmlns="http://www.w3.org/2000/svg"><animate attributeName="opacity" to="0"/></svg>'));
+    }
+
     public function testSourceTypeIsDecidedByContent(): void
     {
         $this->assertSame('svg', FaviconValidator::sourceType('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 3"/>'));
