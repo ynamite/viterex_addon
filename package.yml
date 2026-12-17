@@ -18,6 +18,7 @@ page:
       icon: rex-icon fa-paper-plane
     favicon:
       title: 'translate:viterex_section_favicon'
+      perm: admin
       icon: rex-icon fa-star
     docs:
       title: 'translate:viterex_docs'

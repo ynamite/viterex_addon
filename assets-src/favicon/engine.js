@@ -71,7 +71,9 @@ const SVG_NAMESPACE = "http://www.w3.org/2000/svg";
  *
  * Two parsers read this text, so two passes:
  * 1. DOMParser in XML mode (runs nothing, loads nothing): drop script, foreignObject, elements outside the SVG
- *    namespace, animations that target href, on* attributes and javascript: links. Comments and processing
+ *    namespace, animations that target href (after trimming attributeName), on* attributes and attributes containing
+ *    < or >. href/src attributes may only link to # fragments or data:image URLs. Refuse nesting deeper than
+ *    100 elements below the root. Comments and processing
  *    instructions go too and CDATA becomes plain text: all three are harmless XML, but the HTML parser ends
  *    `<!-->` and `<?x >` at the first `>` and reads the rest as markup. Serializing the root drops the DOCTYPE.
  * 2. The result is parsed once the way the engine will parse it, in an inert document (no script, no loading).
@@ -84,6 +86,12 @@ export function sanitizeSvg(text) {
 	if (root.namespaceURI !== SVG_NAMESPACE || root.localName !== "svg" || parsed.querySelector("parsererror")) {
 		throw new Error("Not an SVG image");
 	}
+	for (const element of root.querySelectorAll("*")) {
+		let depth = 0;
+		for (let parent = element; parent !== root; parent = parent.parentElement) {
+			if (++depth > 100) throw new Error("SVG is nested too deeply");
+		}
+	}
 	const walker = parsed.createTreeWalker(root, NodeFilter.SHOW_COMMENT | NodeFilter.SHOW_PROCESSING_INSTRUCTION | NodeFilter.SHOW_CDATA_SECTION);
 	const inert = [];
 	while (walker.nextNode()) inert.push(walker.currentNode);
@@ -91,17 +99,18 @@ export function sanitizeSvg(text) {
 		if (node.nodeType === Node.CDATA_SECTION_NODE) node.replaceWith(parsed.createTextNode(node.data));
 		else node.remove();
 	}
-	const scriptLink = (value) => /^javascript:/i.test(value.replace(/[\s\u0000-\u001f\u007f]/g, ""));
 	for (const element of [root, ...root.querySelectorAll("*")]) {
 		const name = element.localName.toLowerCase();
-		const animatesLink = /^(set|animate)/.test(name) && /href$/i.test(element.getAttribute("attributeName") ?? "");
+		const animatesLink = /^(set|animate)/.test(name) && /href$/i.test((element.getAttribute("attributeName") ?? "").trim());
 		if (element !== root && (element.namespaceURI !== SVG_NAMESPACE || name === "script" || name === "foreignobject" || animatesLink)) {
 			element.remove();
 			continue;
 		}
 		for (const attribute of [...element.attributes]) {
 			const attributeName = attribute.localName.toLowerCase();
-			if (attributeName.startsWith("on") || (attributeName === "href" && scriptLink(attribute.value))) element.removeAttributeNode(attribute);
+			const value = attribute.value.trim();
+			const externalLink = (attributeName === "href" || attributeName === "src") && !value.startsWith("#") && !/^data:image\//i.test(value);
+			if (attributeName.startsWith("on") || externalLink || /[<>]/.test(attribute.value)) element.removeAttributeNode(attribute);
 		}
 	}
 	const clean = new XMLSerializer().serializeToString(root);

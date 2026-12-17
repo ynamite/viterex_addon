@@ -28,6 +28,16 @@ final class FaviconValidatorTest extends TestCase
         ], $r['errors']);
     }
 
+    public function testBackgroundColorsAreRequiredButThemeAndIconColorsAreOptional(): void
+    {
+        $required = ['favicon_desktop_bg', 'favicon_dark_bg', 'favicon_touch_bg', 'favicon_manifest_bg', 'favicon_manifest_bg_color'];
+        $input = array_fill_keys([...$required, 'favicon_theme_color', 'favicon_fg_color'], '');
+        $this->assertEqualsCanonicalizing($required, FaviconValidator::settings($input)['errors']);
+        foreach (['#aBc123', '#000000'] as $color) {
+            $this->assertSame([], FaviconValidator::settings(array_fill_keys($required, $color))['errors']);
+        }
+    }
+
     public function testDropsUnknownKeysAndTrimsNames(): void
     {
         $r = FaviconValidator::settings(['public_dir' => 'x', 'favicon_name' => '  VT  ']);

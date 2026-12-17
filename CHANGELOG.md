@@ -18,7 +18,7 @@
 - **Source icons live in the project**: `<assets_source_dir>/img/favicon.svg|png`, plus optional `favicon-dark.*`,
   `favicon-touch.*` and `favicon-manifest.*`. A file already there is picked up. When that folder is not writable the
   addon data folder is used. SVG sources are sanitized in the browser before preview, generation and upload, removing
-  scripts, foreignObject, HTML elements, event handlers and javascript: links. The server optimizes the stored source
+  scripts, foreignObject, HTML elements, event handlers and external links. The server optimizes the stored source
   copy and refuses it if it is still unsafe.
 - **Settings backup** `favicon.json` beside the source icons, overwritten on every save. When it differs from the
   settings in the database, the page offers **Load settings from file**. The backup is excluded from the Vite static copy.
@@ -29,15 +29,17 @@
   `favicon_app_title`, `favicon_manifest_bg_color`).
 - On a ydeploy staging or production stage the page warns that the next deploy replaces generated files unless they are
   committed.
+- Saving waits for icons to finish loading, recovered previews clear their error message, and keyboard focus returns
+  after saving.
 
 ### Fixed
 
-- **Security: media pool SVG uploads** that remain unsafe after cleaning are replaced with an empty SVG and logged as a warning with the filename.
-- **Favicon editor:** saving waits for icons to finish loading, recovered previews clear their error message, and
-  keyboard focus returns after saving.
+- **Security: media pool SVG uploads** that remain unsafe after cleaning are replaced with an empty SVG and logged as a
+  warning with the filename. Classic Illustrator entity DOCTYPEs containing only plain strings are converted before cleaning.
 
 ### Notes
 
+- The Favicon page is admin-only in the navigation (`package.yml`).
 - Existing favicon files in the webroot are overwritten without a backup.
 - With a separate dark-mode icon, the engine merges both icons into one `favicon.svg` without isolating class names or IDs; use different names in the two files or inline styles to avoid collisions.
 - Generated `favicon.svg` is refused if it contains scripts, event handlers, `foreignObject`, HTML elements or javascript: links.

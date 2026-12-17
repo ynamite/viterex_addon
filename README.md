@@ -439,9 +439,11 @@ Mit einem eigenen Dark-Mode-Icon führt die Engine beide Icons in einer `favicon
 
 Bestehende Favicon-Dateien im Webroot werden ohne Rückfrage überschrieben. Committe die erzeugten Dateien, die Quell-Icons und `favicon.json` wie jede andere Projektdatei.
 
+Die sieben Dateien werden ins Webroot geschrieben und mit root-absoluten Pfaden wie `/favicon.ico` referenziert; liegt REDAXO in einem Unterverzeichnis, kopiere sie ins Domain-Root oder passe die Template-Pfade an.
+
 Die Vite-Kopierfunktion nimmt `favicon.json` nicht in den öffentlichen Build auf.
 
-Ein Quell-Icon, das schon im Ordner liegt, übernimmt der Editor automatisch – du kannst die Datei also auch von Hand ablegen. Ist der Ordner nicht beschreibbar (typisch auf einem Live-Server ohne Quellbaum), landen Quell-Icons und Sicherung in `<addon-data>/viterex_addon/favicon/`. SVG-Quellen werden schon beim Auswählen der Datei im Browser bereinigt, bevor sie in Vorschau, Erzeugung und Upload gelangen: `<script>`, `foreignObject`, Elemente ausserhalb des SVG-Namensraums, `on*`-Handler und `javascript:`-Links werden entfernt. Beim Speichern optimiert der Server die Quellkopie und prüft sie erneut; bleibt sie unsicher, wird sie abgelehnt.
+Ein Quell-Icon, das schon im Ordner liegt, übernimmt der Editor automatisch – du kannst die Datei also auch von Hand ablegen. Ist der Ordner nicht beschreibbar (typisch auf einem Live-Server ohne Quellbaum), landen Quell-Icons und Sicherung in `<addon-data>/viterex_addon/favicon/`. SVG-Quellen werden schon beim Auswählen der Datei im Browser bereinigt, bevor sie in Vorschau, Erzeugung und Upload gelangen: `<script>`, `foreignObject`, Elemente ausserhalb des SVG-Namensraums, `on*`-Handler und `javascript:`-Links werden entfernt. Links zu externen Dateien innerhalb eines Quell-SVGs werden ebenfalls entfernt. Beim Speichern optimiert der Server die Quellkopie und prüft sie erneut; bleibt sie unsicher, wird sie abgelehnt.
 
 Der [Mediapool-Upload-Hook](#svg-optimierung) ersetzt SVGs, die nach der Bereinigung unsicher bleiben, durch ein leeres SVG und protokolliert eine Warnung mit Dateiname.
 
@@ -487,7 +489,7 @@ In **dev** ist der Mediapool-Upload-Hook ein No-op — kein SVGO-Shell-out bei j
 
 **Cache**: Beide Pfade (Vite-Build + Console-Command) teilen sich `<cache_dir>/svg-optimized.json`. SHA1 der optimierten Bytes pro Datei; bereits optimale Files werden in Folge-Runs übersprungen. `bin/console viterex:optimize-svgs --force` ignoriert den Cache.
 
-**Idempotent / Fail-open**: SVGO-Output round-trippt unverändert; Cache verhindert dass das überhaupt bemerkt wird. Bei jedem Fehler bleibt die Datei unverändert. Beim Mediapool-Upload werden jedoch SVGs, die nach der Optimierung noch unsicher sind, durch ein leeres SVG ersetzt und mit Dateiname als Warnung protokolliert.
+**Idempotent / Fail-open**: SVGO-Output round-trippt unverändert; Cache verhindert dass das überhaupt bemerkt wird. Bei jedem Fehler bleibt die Datei unverändert. Beim Mediapool-Upload werden klassische Illustrator-Exporte mit reinen Text-Entities im DOCTYPE konvertiert; bleibt ein Upload danach unsicher, wird er durch ein leeres SVG ersetzt und mit Dateiname als Warnung protokolliert (exportiere ihn erneut ohne Skripte).
 
 **npm-Dep**: `svgo` wird per `install.php` in die `package.json` des Projekts gemerged. Beim Upgrade von v3.2.x erscheint es automatisch in `devDependencies`; ein einmaliges `npm install` aktiviert die Optimierung. In der Lücke davor warnt das Vite-Plugin und macht nichts (kein Crash).
 

@@ -47,7 +47,12 @@ final class FaviconStore
 
     public static function write(string $path, string $bytes): bool
     {
-        foreach (glob($path . '.*.tmp') ?: [] as $leftover) {
+        $parent = dirname($path);
+        foreach (@scandir($parent) ?: [] as $entry) {
+            if (!str_starts_with($entry, basename($path) . '.') || !str_ends_with($entry, '.tmp')) {
+                continue;
+            }
+            $leftover = $parent . '/' . $entry;
             $modified = @filemtime($leftover);
             if (is_file($leftover) && $modified !== false && $modified < time() - 3600) {
                 @unlink($leftover);

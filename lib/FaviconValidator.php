@@ -44,8 +44,10 @@ final class FaviconValidator
             }
             $valid = match (true) {
                 $isName => mb_strlen($value, 'UTF-8') <= 100,
-                str_ends_with($key, '_color'), str_ends_with($key, '_bg') =>
+                in_array($key, ['favicon_theme_color', 'favicon_fg_color'], true) =>
                     preg_match('/^(?:#[0-9a-fA-F]{6})?$/D', $value) === 1,
+                str_ends_with($key, '_bg'), $key === 'favicon_manifest_bg_color' =>
+                    preg_match('/^#[0-9a-fA-F]{6}$/D', $value) === 1,
                 str_ends_with($key, '_type') => in_array($value, ['none', 'background', 'brightness', 'invert'], true),
                 $key === 'favicon_dark_icon' => in_array($value, ['none', 'regular', 'specific'], true),
                 str_ends_with($key, '_radius'), str_ends_with($key, '_scale'), str_ends_with($key, '_brightness') =>

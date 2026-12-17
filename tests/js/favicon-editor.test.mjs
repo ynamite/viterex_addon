@@ -15,7 +15,8 @@ function editor(sources = {}) {
 	const nodes = new Map(), handlers = new Map(), frames = [], loads = [], requests = [];
 	const fields = { favicon_fg_color: "", favicon_app_title: "", favicon_short_name: "" };
 	const sections = [{ dataset: { section: "source" } }, { dataset: { section: "desktop" } }];
-	const document = { documentElement: { lang: "en-GB" }, activeElement: null };
+	const document = node();
+	Object.assign(document, { documentElement: { lang: "en-GB" }, activeElement: null });
 	function node() {
 		const listeners = new Map();
 		return {
@@ -40,7 +41,7 @@ function editor(sources = {}) {
 	for (const slot of slots) get(`input[type=file][data-slot="${slot}"]`).dataset = { label: slot, slot };
 	const elements = Object.fromEntries(Object.keys(fields).map((key) => [`settings[${key}]`, Object.assign(node(), { value: fields[key] })]));
 	const form = {
-		dataset: {}, elements, valid: true,
+		dataset: {}, elements, valid: true, isConnected: true,
 		querySelector: get,
 		querySelectorAll: (selector) => ({ ".vf-section": sections, "[data-file-label]": labels, "[data-preview]": [get("preview")] })[selector] ?? [],
 		addEventListener: (name, handler) => handlers.set(name, handler),
@@ -52,7 +53,7 @@ function editor(sources = {}) {
 	document.getElementById = (id) => id === "viterex-favicon" ? form : { textContent: JSON.stringify(state) };
 	document.querySelector = () => null;
 	document.createElement = node;
-	let interval, previewError = false, now = Date.now(), sourceFolder = "fallback/img";
+	let interval, intervalCleared = false, previewError = false, now = Date.now(), sourceFolder = "fallback/img";
 	class FormData {
 		constructor(input) { this.entries = input ? Object.entries(elements).map(([key, field]) => [key, field.value]) : []; }
 		append(...entry) { this.entries.push(entry); }
@@ -63,7 +64,8 @@ function editor(sources = {}) {
 		Date: class extends Date { static now() { return now; } },
 		Image: class {}, propsFor: () => {}, createBrowserAdapter: () => ({}),
 		requestAnimationFrame: (callback) => frames.push(callback),
-		setInterval: (callback, delay) => { assert.equal(delay, 60000); interval = callback; },
+		setInterval: (callback, delay) => { assert.equal(delay, 60000); interval = callback; return 42; },
+		clearInterval: (id) => { assert.equal(id, 42); intervalCleared = true; },
 		loadIcon: (url) => { const load = deferred(); loads.push({ ...load, url }); return load.promise; },
 		previews: () => { if (previewError) throw new Error("broken preview"); return {}; },
 		markup: () => "favicon markup", console: { error() {} },
@@ -77,6 +79,7 @@ function editor(sources = {}) {
 		previewError(value) { previewError = value; },
 		sourceFolder(value) { sourceFolder = value; },
 		tick(value) { now = value; interval(); },
+		intervalCleared: () => intervalCleared,
 	};
 }
 
@@ -96,7 +99,7 @@ test("Save waits for startup and chosen loads, including stale choices; drop sha
 	const bar = e.get(".vf-source");
 	bar.emit("dragover", { preventDefault() {}, dataTransfer: { types: ["Files"] } });
 	assert.equal(bar["data-dragover"], "");
-	bar.emit("drop", { preventDefault() {}, dataTransfer: { files: [png] } });
+	bar.emit("drop", { preventDefault() {}, dataTransfer: { types: ["Files"], files: [png] } });
 	await e.flush();
 	assert.equal(bar["data-dragover"], undefined);
 	assert.equal(e.get("[data-save]").disabled, true);
@@ -191,4 +194,37 @@ test("the minute timer refreshes relative time and switches to a localized date 
 	assert.equal(e.get("[data-generated]").textContent, "Generated 2 minutes ago");
 	e.tick(saved + 31 * 86400000);
 	assert.match(e.get("[data-generated]").textContent, /^Generated on \d{2}\/\d{2}\/\d{4}$/);
+	const text = e.get("[data-generated]").textContent;
+	e.form.isConnected = false;
+	e.tick(saved + 60 * 86400000);
+	assert.equal(e.intervalCleared(), true);
+	assert.equal(e.get("[data-generated]").textContent, text);
+});
+
+test("file drags prevent navigation everywhere while text drops keep their default behavior", async () => {
+	const e = editor();
+	await e.flush();
+	const bar = e.get(".vf-source");
+	for (const target of [bar, e.document]) {
+		for (const type of ["dragover", "drop"]) {
+			let prevented = false;
+			target.emit(type, { preventDefault() { prevented = true; }, dataTransfer: { types: ["text/plain"], files: [png] } });
+			assert.equal(prevented, false);
+			assert.equal(e.loads.length, 0);
+			target.emit(type, { preventDefault() { prevented = true; }, dataTransfer: { types: ["Files"], files: [] } });
+			assert.equal(prevented, true);
+		}
+	}
+	const locked = editor({ favicon: stored });
+	locked.loads[0].resolve({});
+	await locked.flush();
+	const saving = locked.emit("submit");
+	assert.equal(locked.sections[0].inert, true);
+	for (const target of [locked.get(".vf-source"), locked.document]) {
+		let prevented = false;
+		target.emit("drop", { preventDefault() { prevented = true; }, dataTransfer: { types: ["Files"], files: [png] } });
+		assert.equal(prevented, true);
+	}
+	assert.equal(locked.loads.length, 1);
+	await saving;
 });

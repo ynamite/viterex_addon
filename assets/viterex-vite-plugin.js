@@ -490,7 +490,7 @@ export default function viterex(options = {}) {
 					};
 				}
 			}
-			plugins.push(viteStaticCopy({ targets: copyTargets }));
+			plugins.push(viteStaticCopy({ targets: copyTargets, silent: true }));
 		}
 	}
 

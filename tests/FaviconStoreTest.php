@@ -179,6 +179,8 @@ final class FaviconStoreTest extends TestCase
     public function testWriteCleansOnlyOldTemporaryFilesForItsTarget(): void
     {
         [$a] = $this->dirs();
+        $a .= 'site[1]/';
+        mkdir($a);
         $path = $a . 'favicon.ico';
         file_put_contents($path . '.old.tmp', 'old');
         touch($path . '.old.tmp', time() - 3601);

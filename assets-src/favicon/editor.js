@@ -243,10 +243,14 @@ function init(form) {
 		if (!source.contains(event.relatedTarget)) source.removeAttribute("data-dragover");
 	});
 	source.addEventListener("drop", (event) => {
+		if (!event.dataTransfer.types.includes("Files")) return;
 		event.preventDefault();
 		source.removeAttribute("data-dragover");
 		const file = event.dataTransfer.files[0];
 		if (file) chooseFile("favicon", file);
+	});
+	for (const type of ["dragover", "drop"]) document.addEventListener(type, (event) => {
+		if (event.dataTransfer.types.includes("Files")) event.preventDefault();
 	});
 
 	form.addEventListener("click", (event) => {
@@ -319,7 +323,10 @@ function init(form) {
 	// --- Start ---------------------------------------------------------------
 
 	renderFiles();
-	setInterval(renderGeneratedAt, 60000);
+	const generatedAtInterval = setInterval(() => {
+		if (!form.isConnected) return clearInterval(generatedAtInterval);
+		renderGeneratedAt();
+	}, 60000);
 	Promise.all(
 		Object.entries(state.sources).map(async ([slot, source]) => {
 			const revision = revisions.get(slot);

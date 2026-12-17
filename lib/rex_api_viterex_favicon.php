@@ -132,7 +132,7 @@ class rex_api_viterex_favicon extends rex_api_function
         $dir = null;
         foreach ($dirs as $candidate) {
             $parent = rtrim($candidate, '/');
-            while (!file_exists($parent)) {
+            while (!file_exists($parent) && $parent !== dirname($parent)) {
                 $parent = dirname($parent);
             }
             if (is_dir($parent) && is_writable($parent)) {
@@ -186,7 +186,7 @@ class rex_api_viterex_favicon extends rex_api_function
             rex_config::set('viterex_addon', $key, $value);
         }
         if (!FaviconStore::writeBackup($dir, $values)) {
-            $this->fail([rex_i18n::rawMsg('viterex_favicon_error_not_writable', $dir . 'favicon.json')]);
+            rex_logger::factory()->warning('ViteRex: could not write favicon settings backup: ' . $dir . 'favicon.json');
         }
         @chmod($dir . 'favicon.json', rex::getFilePerm());
 

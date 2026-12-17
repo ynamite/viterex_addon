@@ -43,6 +43,29 @@ use Ynamite\ViteRex\Svg\PhpOptimizer;
  */
 final class SvgHook
 {
+    public static function resolveEntities(string $svg): ?string
+    {
+        $doctype = <<<'REGEX'
+~<!DOCTYPE\s+svg\b(?:[^<>"'\[\]]|"[^"]*"|'[^']*')*\[((?:[^"']|"[^"]*"|'[^']*')*)\]\s*>~s
+REGEX;
+        if (!preg_match($doctype, $svg, $match, PREG_OFFSET_CAPTURE)) {
+            return null;
+        }
+        $entities = [];
+        $remaining = preg_replace_callback(
+            '~<!ENTITY\s+([A-Za-z_][\w.-]*)\s+(["\'])([^<&%"\']*)\2\s*>~',
+            static function (array $entity) use (&$entities): string {
+                $entities['&' . $entity[1] . ';'] = $entity[3];
+                return '';
+            },
+            $match[1][0],
+        );
+        if ($remaining === null || trim($remaining) !== '') {
+            return null;
+        }
+        return strtr(substr_replace($svg, '', $match[0][1], strlen($match[0][0])), $entities);
+    }
+
     public static function neutralize(string $svg): string
     {
         return FaviconValidator::svgError($svg) === 'unsafe'
@@ -80,6 +103,9 @@ final class SvgHook
                 return;
             }
             $optimized = (new PhpOptimizer())->optimize($svg);
+            if (FaviconValidator::svgError($optimized) === 'unsafe' && ($resolved = self::resolveEntities($svg)) !== null) {
+                $optimized = (new PhpOptimizer())->optimize($resolved);
+            }
             $safe = self::neutralize($optimized);
             if ($safe !== $svg) {
                 rex_file::put($path, $safe);
