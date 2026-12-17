@@ -1,5 +1,5 @@
 package: viterex_addon
-version: '3.5.13'
+version: '3.6.0'
 license: MIT
 author: Yves Torres
 supportpage: https://github.com/ynamite/viterex_addon
@@ -18,6 +18,7 @@ page:
       icon: rex-icon fa-paper-plane
     favicon:
       title: 'translate:viterex_section_favicon'
+      perm: admin
       icon: rex-icon fa-star
     docs:
       title: 'translate:viterex_docs'
@@ -47,6 +48,7 @@ installer_ignore:
   - package-lock.json
   - postcss.config.js
   - vite.config.js
+  - vite.favicon.config.js
   - .DS_Store
   - .editorconfig
   - tests

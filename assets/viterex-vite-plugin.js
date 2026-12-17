@@ -32,7 +32,6 @@ import https from "node:https";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createHash } from "node:crypto";
-import { createRequire } from "node:module";
 import browserslist from "browserslist";
 import { browserslistToTargets } from "lightningcss";
 import liveReload from "vite-plugin-live-reload";
@@ -73,16 +72,26 @@ function detectTlsCerts(cwd) {
 	return null;
 }
 
-export function resolveCopyTargets(structure) {
+export function resolveCopyTargets(structure, cwd = process.cwd()) {
 	const dirs = (structure.copy_dirs || "img")
 		.split(",")
 		.map((d) => d.trim())
 		.filter(Boolean);
 	const sourceRel = (structure.assets_source_dir || "src/assets").replace(/^\/+|\/+$/g, "");
-	return dirs.map((dir) => ({
+	return dirs.filter((dir) => {
+		const sourceDir = path.resolve(cwd, sourceRel, dir);
+		if (!fs.existsSync(sourceDir)) return true;
+		const backup = path.resolve(cwd, sourceRel, "img/favicon.json");
+		return fs.readdirSync(sourceDir, { recursive: true }).some((file) => {
+			const source = path.resolve(sourceDir, file);
+			// Dotfiles are not copied by the glob; a dangling symlink has no stat.
+			const hidden = String(file).split(path.sep).some((part) => part.startsWith("."));
+			return !hidden && source !== backup && fs.statSync(source, { throwIfNoEntry: false })?.isFile() === true;
+		});
+	}).map((dir) => ({
 		// `**/*`, not `*`: subfolders (`img/icons/…`) must ship too, or
 		// Assets::inline()/url() find nothing in a build.
-		src: `${sourceRel}/${dir}/**/*`,
+		src: [`${sourceRel}/${dir}/**/*`, `!${sourceRel}/img/favicon.json`],
 		dest: `${structure.assets_sub_dir}/${dir}`,
 		// vite-plugin-static-copy v4 preserves the matched path's directory
 		// tree under `dest`. Strip only the source base (`src/assets/img`), so
@@ -202,140 +211,6 @@ async function loadSvgo() {
 		})();
 	}
 	return _svgoLoader;
-}
-
-let _faviconLoader = null;
-async function loadFaviconGenerator() {
-	if (_faviconLoader === null) {
-		_faviconLoader = (async () => {
-			try {
-				const [generator, adapter] = await Promise.all([
-					import("@realfavicongenerator/generate-favicon"),
-					import("@realfavicongenerator/image-adapter-node"),
-				]);
-				const { version } = createRequire(import.meta.url)("@realfavicongenerator/generate-favicon/package.json");
-				return { ...generator, ...adapter, version };
-			} catch {
-				console.warn("[viterex] @realfavicongenerator/* not installed — favicon generation disabled. Run `npm install`.");
-				return null;
-			}
-		})();
-	}
-	return _faviconLoader;
-}
-
-export function selectFaviconSource(files) {
-	if (files.includes("favicon.svg")) return "favicon.svg";
-	if (files.includes("favicon.png")) return "favicon.png";
-	const candidates = files.filter((file) => /^favicon-.*\.(svg|png)$/.test(file) && !/-dark\.(svg|png)$/.test(file)).sort();
-	return candidates.find((file) => file.endsWith(".svg")) || candidates[0] || null;
-}
-
-export function selectFaviconDarkSource(files) {
-	if (files.includes("favicon-dark.svg")) return "favicon-dark.svg";
-	if (files.includes("favicon-dark.png")) return "favicon-dark.png";
-	const candidates = files.filter((file) => /^favicon-.*-dark\.(svg|png)$/.test(file)).sort();
-	return candidates.find((file) => file.endsWith(".svg")) || candidates[0] || null;
-}
-
-const FAVICON_FILES = [
-	"favicon.ico", "favicon.svg", "favicon-96x96.png", "apple-touch-icon.png",
-	"web-app-manifest-192x192.png", "web-app-manifest-512x512.png", "site.webmanifest",
-];
-
-function faviconPlugin({ srcDir, outDir, cachePath, siteName, shortName, themeColor, fgColor, iconSettings }) {
-	const cwd = process.cwd();
-	let warnedAboutPng = false;
-	async function generate() {
-		try {
-			const imgDir = path.join(srcDir, "img");
-			if (!fs.existsSync(imgDir)) return;
-			const files = fs.readdirSync(imgDir, { withFileTypes: true }).filter((entry) => entry.isFile()).map((entry) => entry.name);
-			const source = selectFaviconSource(files);
-			if (!source) return;
-			if (source.startsWith("favicon-") && files.filter((file) => /^favicon-.*\.(svg|png)$/.test(file) && !/-dark\.(svg|png)$/.test(file)).length > 1) {
-				console.warn(`[viterex] multiple favicon sources found; using ${source} (SVG preferred, then alphabetical).`);
-			}
-			const rfg = await loadFaviconGenerator();
-			if (!rfg) return;
-			const sourcePath = path.join(imgDir, source);
-			const darkSource = iconSettings?.desktop?.darkIconType === "specific" ? selectFaviconDarkSource(files) : null;
-			const darkPath = darkSource ? path.join(imgDir, darkSource) : null;
-			const hash = sha1(Buffer.concat([
-				fs.readFileSync(sourcePath), darkPath ? fs.readFileSync(darkPath) : Buffer.alloc(0),
-				Buffer.from(JSON.stringify([siteName, shortName, themeColor, fgColor, iconSettings, rfg.version])),
-			]));
-			if (loadOptimizationCache(cachePath).hash === hash && FAVICON_FILES.every((file) => fs.existsSync(path.join(outDir, file)))) return;
-			const icon = rfg.initFaviconIconSettings();
-			for (const [group, key] of [
-				["desktop", "regularIconTransformation"], ["desktop", "darkIconTransformation"],
-				["touch", "transformation"], ["webAppManifest", "transformation"],
-			]) {
-				const overrides = iconSettings?.[group]?.[key];
-				for (const property of Object.keys(icon[group][key])) {
-					if (overrides && Object.hasOwn(overrides, property)) icon[group][key][property] = overrides[property];
-				}
-			}
-			if (["none", "regular", "specific"].includes(iconSettings?.desktop?.darkIconType)) {
-				icon.desktop.darkIconType = iconSettings.desktop.darkIconType;
-			}
-			if (icon.desktop.darkIconType === "specific" && !darkPath) {
-				console.warn("[viterex] specific dark favicon source missing; falling back to regular icon.");
-				icon.desktop.darkIconType = "regular";
-			}
-			if (siteName) {
-				icon.webAppManifest.name = siteName;
-			}
-			if (shortName) {
-				icon.webAppManifest.shortName = shortName;
-				icon.touch.appTitle = shortName;
-			}
-			if (themeColor) {
-				icon.webAppManifest.themeColor = themeColor;
-				icon.webAppManifest.backgroundColor = themeColor;
-			}
-			const masterIcon = { icon: await rfg.loadAndConvertToSvg(sourcePath) };
-			const adapter = await rfg.getNodeImageAdapter();
-			if (/^#[0-9a-fA-F]{6}$/.test(fgColor)) {
-				if (source.endsWith(".svg")) {
-					const width = masterIcon.icon.width();
-					const height = masterIcon.icon.height();
-					const colored = adapter.createSvg().size(width, height).viewbox(0, 0, width, height);
-					// Color the rendered alpha to preserve masks/clip paths and override all source paints.
-					const filter = colored.defs().element("filter").attr({ filterUnits: "userSpaceOnUse", x: 0, y: 0, width, height });
-					filter.element("feFlood").attr("flood-color", fgColor);
-					filter.element("feComposite").attr({ in2: "SourceGraphic", operator: "in" });
-					colored.group().add(masterIcon.icon).css("filter", `url(#${filter.id()})`);
-					masterIcon.icon = colored;
-				} else if (!warnedAboutPng) {
-					console.warn("[viterex] favicon_fg_color only applies to SVG sources");
-					warnedAboutPng = true;
-				}
-			}
-			if (darkPath) masterIcon.darkIcon = await rfg.loadAndConvertToSvg(darkPath);
-			const generated = await rfg.generateFaviconFiles(
-				masterIcon,
-				{ icon, path: "/" },
-				adapter,
-			);
-			fs.mkdirSync(outDir, { recursive: true });
-			for (const file of FAVICON_FILES) {
-				const content = generated[file];
-				fs.writeFileSync(path.join(outDir, file), content instanceof Blob ? Buffer.from(await content.arrayBuffer()) : content);
-			}
-			persistOptimizationCache(cachePath, { hash });
-			console.log(`[viterex] favicon generated from ${path.relative(cwd, sourcePath).replace(/\\/g, "/")}`);
-		} catch (e) {
-			console.warn(`[viterex] favicon generation failed: ${e.message}`);
-		}
-	}
-	return {
-		name: "viterex:favicon",
-		buildStart: generate,
-		configureServer(server) {
-			server.httpServer?.once("listening", generate);
-		},
-	};
 }
 
 /**
@@ -565,16 +440,6 @@ export default function viterex(options = {}) {
 
 	const plugins = [hotFilePlugin(hotFileFs), devIndexPlugin(structure.host_url)];
 	if (svgOptimize) plugins.push(svgOptimize);
-	plugins.push(faviconPlugin({
-		srcDir: assetsSourceFs,
-		outDir: path.resolve(cwd, structure.public_dir ?? "public"),
-		cachePath: structure.cache_dir ? path.resolve(cwd, structure.cache_dir, "favicon.json") : null,
-		siteName: structure.site_name || "",
-		shortName: structure.favicon_short_name || structure.site_name || "",
-		themeColor: structure.favicon_theme_color || "",
-		fgColor: structure.favicon_fg_color || "",
-		iconSettings: structure.favicon_icon,
-	}));
 
 	if (injectConfig) {
 		const buildUrlPath = `/${(structure.build_url_path || "/dist").replace(/^\/+|\/+$/g, "")}`;
@@ -613,7 +478,7 @@ export default function viterex(options = {}) {
 			},
 		});
 
-		const copyTargets = resolveCopyTargets(structure);
+		const copyTargets = resolveCopyTargets(structure, cwd);
 		if (copyTargets.length > 0) {
 			// Optimize SVGs en route when the toggle is on. Other file types pass
 			// through unchanged. Loader is shared with the source-tree mutator.

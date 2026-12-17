@@ -39,6 +39,9 @@ final class Config
         'favicon_theme_color'  => '',
         'favicon_fg_color'     => '',
         'favicon_short_name'   => '',
+        'favicon_name'         => '',
+        'favicon_app_title'    => '',
+        'favicon_manifest_bg_color' => '#ffffff',
         'favicon_desktop_type'       => 'none',
         'favicon_desktop_bg'         => '#ffffff',
         'favicon_desktop_radius'     => '70',
@@ -214,11 +217,6 @@ final class Config
             'refresh_globs'        => $cfg['refresh_globs'],
             'hot_file'             => self::HOT_FILE_REL,
             'host_url'             => self::getHostUrl(),
-            'site_name'            => (string) rex::getServerName(),
-            'favicon_theme_color'  => $cfg['favicon_theme_color'],
-            'favicon_fg_color'     => $cfg['favicon_fg_color'],
-            'favicon_short_name'   => $cfg['favicon_short_name'] !== '' ? $cfg['favicon_short_name'] : (string) rex::getServerName(),
-            'favicon_icon'         => Favicon::iconSettings($cfg),
         ];
         rex_file::put(
             rex_path::addonData('viterex_addon', 'structure.json'),

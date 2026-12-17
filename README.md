@@ -43,6 +43,7 @@ ViteRex deckt den kompletten Frontend-Workflow für REDAXO ab — von der ersten
 - **HTTPS-Dev-Server** via [mkcert](https://github.com/FiloSottile/mkcert) — ein Befehl, fertig.
 - **ViteRex-Badge** im Frontend & Backend (nur für eingeloggte Admins, nur in Dev/Staging): zeigt Stage, Vite-Status, Git-Branch, Cache-Clear-Button, REDAXO- und ViteRex-Version.
 - **Automatische SVG-Optimierung**: SVGO im Dev (mutiert Source-SVGs 1:1 in-place), `mathiasreker/php-svg-optimizer` für Mediapool-Uploads in Staging/Prod. Strippt `<script>` und `on*`-Handler — schliesst eine standardmässig vorhandene XSS-Lücke beim SVG-Upload.
+- **Favicon-Editor** im Backend (**ViteRex → Favicon**): Bild wählen, pro Plattform anpassen, Live-Vorschau, speichern — alle Favicon-Dateien entstehen direkt im Browser mit der RealFaviconGenerator-Engine, ohne Node und ohne Build.
 - **noindex-Meta-Tag** auf Dev/Staging — wenn `ydeploy` installiert ist.
 - **Debug-Modus** wird automatisch passend zur Stage gesetzt.
 - **Erweiterbar** durch Downstream-Addons über ein Plugin-Wrapping-Modell, drei PHP-Extension-Points (`VITEREX_BADGE`, `VITEREX_PRELOAD`, `VITEREX_INSTALL_STUBS`) und eine öffentliche `StubsInstaller`-API für eigenes Scaffolding.
@@ -410,38 +411,59 @@ Die Integration ist konditional — sie aktiviert sich nur, wenn `block_peek` al
 
 ## Favicons
 
-Lege dein Quell-Icon unter `<assets_source_dir>/img/favicon.svg` ab (Standard: `src/assets/img/favicon.svg`), alternativ als `favicon.png`. Ohne diese Dateien sucht ViteRex nach `favicon-*.svg` / `favicon-*.png`: SVG hat Vorrang, bei mehreren Kandidaten wird gewarnt und alphabetisch gewählt. Dark-Mode-Dateien (`favicon-dark.svg|png` oder `favicon-*-dark.svg|png`) sind von dieser Auswahl ausgeschlossen.
+Unter **ViteRex → Favicon** erzeugst du alle Favicons deiner Website direkt im Backend – im Stil von [RealFaviconGenerator](https://realfavicongenerator.net/), mit derselben Engine, aber ohne Upload zu einem Dienst, ohne Node und ohne Build.
 
-Beim Dev-Server-Start und beim Build erzeugt RealFaviconGenerator offline im Webroot (`public_dir`, standardmässig `public`) diese Dateien: `favicon.ico`, `favicon.svg`, `favicon-96x96.png`, `apple-touch-icon.png`, `web-app-manifest-192x192.png`, `web-app-manifest-512x512.png` und `site.webmanifest`. Der App-Name stammt aus `rex::getServerName()`. Der Cache unter `<cache_dir>/favicon.json` überspringt unveränderte Icons und Einstellungen; fehlende Ausgabedateien werden neu erzeugt. Ohne Quell-Icon bleiben bestehende statische Favicons unverändert.
+So gehst du vor:
 
-Unter **ViteRex → Favicon** legst du die Projektwerte fest:
+1. **Bild wählen oder auf die Quellleiste ziehen.** Ein SVG (empfohlen) oder ein PNG mit mindestens 512 px, höchstens 1 MB.
+2. **Pro Plattform anpassen.** Jeder Abschnitt zeigt links die Einstellungen und rechts eine Live-Vorschau, die sich bei jeder Änderung sofort aktualisiert:
+   - **Desktop-Browser & Google**: Browser-Tab hell und dunkel, Google-Suchergebnis. Mit eigenem Schalter für das Dark-Mode-Icon (keines, normales Icon mit eigener Transformation, eigenes Icon).
+   - **iOS-Homescreen**: Apple Touch Icon mit App-Titel.
+   - **Android & Web-App-Manifest**: App-Name, Kurzname, Theme-Farbe, Splash-Hintergrund und das maskierbare Icon mit Sicherheitszone.
+3. **Speichern & erzeugen.** Sobald alle Icons geladen sind, kannst du speichern. Die Dateien liegen sofort im Webroot; danach kehrt der Tastaturfokus zum vorherigen Formularelement zurück.
 
-- **Theme-Farbe** (`favicon_theme_color`): leer oder eine Hex-Farbe wie `#0059a1`. Setzt `theme_color` und `background_color` im Manifest sowie den `theme-color`-Meta-Tag. Leer bleiben die RFG-Standardfarben erhalten; der Meta-Tag entfällt.
-- **Icon-Farbe** (`favicon_fg_color`): leer oder eine Hex-Farbe wie `#0059a1`. Färbt das SVG-Quell-Icon für alle Plattformen einfarbig ein, einschliesslich Klassenfarben und Konturen; Transparenz, Masken und Clip-Pfade bleiben erhalten. Leer bleiben die Originalfarben erhalten. Ein eigenes Dark-Mode-Icon wird nicht eingefärbt. PNG-Quellen bleiben mit einmaliger Warnung unverändert. Der Wert wird in `structure.json` exportiert und geht in den Cache-Hash ein.
-- **App-Kurzname** (`favicon_short_name`): für Home-Screens und `apple-mobile-web-app-title`. Leer verwendet `rex::getServerName()`. Der vollständige Manifest-Name bleibt der REDAXO-Servername.
+Jede Plattform bietet die Transformationen Keine, Hintergrund (Farbe, Eckenradius, Bildgrösse), Helligkeit und Invertieren. Für iOS und das Manifest kannst du zusätzlich ein eigenes Icon wählen. Die **Icon-Farbe** färbt ein SVG-Quell-Icon einfarbig ein; Transparenz, Masken und Clip-Pfade bleiben erhalten. Bei einem PNG ist sie deaktiviert.
 
-Die vier Gruppen **Desktop**, **Desktop – Dark Mode**, **Apple Touch Icon** und **Web-App-Manifest** bieten jeweils die Transformationen Keine, Hintergrund, Helligkeit und Invertieren. Hintergrundfarbe (leer = `#ffffff`), Eckenradius und Bildgrösse gelten für Hintergrund; Helligkeit gilt für die gleichnamige Transformation. Radius und Bildgrösse erlauben 0–100 %, Helligkeit 0–200 % (100 % = unverändert). RFG-Standardwerte: Keine, `#ffffff`, Radius 70 % für beide Desktop-Gruppen und 0 % für Touch/Manifest, Bildgrösse 70 %, Helligkeit 100 %.
+Die Vorschau ist exakt: Sie wird im Browser von derselben Engine und mit denselben Einstellungen gezeichnet, die beim Speichern die Dateien erzeugen.
 
-**Dark-Mode-Icon**: Keines, Reguläres Icon (mit eigener Transformation) oder Eigenes Icon. Für Eigenes Icon eine Datei `favicon-dark.svg` / `.png` neben das Quell-Icon legen; alternativ `favicon-*-dark.svg|png`. Exakte Namen haben Vorrang, danach SVG und alphabetische Reihenfolge. Fehlt die Datei, warnt der Vite-Start/Build und verwendet das reguläre Icon mit der Dark-Mode-Transformation.
+Mit einem eigenen Dark-Mode-Icon führt die Engine beide Icons in einer `favicon.svg` zusammen. Beim Laden erhalten alle IDs und Klassen des dunklen Icons ein Präfix; Klassen- und ID-Selektoren sowie Referenzen werden angepasst. So kommen sich die beiden Icons nicht in die Quere. Die gespeicherte Quelldatei bleibt ohne Präfix. Nicht getrennt werden Typ-Selektoren im `<style>` eines Icons (`path { … }`, `*`): Sie gelten in der `favicon.svg` für beide Icons – verwende dort Klassen.
 
-Die Config-Schlüssel `favicon_{desktop,dark,touch,manifest}_{type,bg,radius,scale,brightness}` und `favicon_dark_icon` werden als Strings gespeichert. `structure.json` enthält unter `favicon_icon` die RFG-Struktur `desktop.{regularIconTransformation,darkIconType,darkIconTransformation}`, `touch.transformation` und `webAppManifest.transformation`. Jede Transformation enthält `type`, `backgroundColor`, `backgroundRadius`, `imageScale` und `brightness`; Prozentwerte werden durch 100 geteilt. Beispiel: 70 % Bildgrösse → `"imageScale": 0.7`, 150 % Helligkeit → `"brightness": 1.5`. Appearance-Einstellungen und verwendete Dark-Mode-Quelldaten gehen in den Cache-Hash ein.
+### Was gespeichert wird
 
-Die Einstellungen werden über `structure.json` an Vite übergeben. Nach Änderungen den Dev-Server neu starten oder neu bauen; generierte Dateien musst du nicht von Hand bearbeiten.
+| Was | Wo |
+| --- | --- |
+| `favicon.ico`, `favicon.svg`, `favicon-96x96.png`, `apple-touch-icon.png`, `web-app-manifest-192x192.png`, `web-app-manifest-512x512.png`, `site.webmanifest` | Webroot (`rex_path::frontend()`): `public/` bei modern, Projekt-Root bei classic und Theme |
+| Quell-Icons `favicon.svg\|png`, optional `favicon-dark.*`, `favicon-touch.*`, `favicon-manifest.*` | `<assets_source_dir>/img/` (Standard: `src/assets/img/`) |
+| `favicon.json` – Sicherung der Einstellungen, bei jedem Speichern überschrieben | neben den Quell-Icons |
+| Einstellungen (`favicon_*`) | `rex_config` (Datenbank) |
 
-Die stabilen RFG-Dateinamen passen zu den statischen Tags im Template; ViteRex injiziert kein HTML:
+Bestehende Favicon-Dateien im Webroot werden ohne Rückfrage überschrieben. Committe die erzeugten Dateien, die Quell-Icons und `favicon.json` wie jede andere Projektdatei.
+
+Die sieben Dateien werden ins Webroot geschrieben. Die Tags aus `Favicon::metaTags()` zeigen mit root-absoluten URLs auf das Webroot der Installation, auch in einem Unterverzeichnis. Root-absolut bleiben die Icon-Pfade im `site.webmanifest` (`/web-app-manifest-…png`) und die Standardanfrage der Browser nach `/favicon.ico`: Liegt REDAXO in einem Unterverzeichnis, kopiere diese Dateien zusätzlich ins Domain-Root.
+
+Die Vite-Kopierfunktion nimmt `favicon.json` nicht in den öffentlichen Build auf.
+
+Ein Quell-Icon, das schon im Ordner liegt, übernimmt der Editor automatisch – du kannst die Datei also auch von Hand ablegen. Ist der Ordner nicht beschreibbar (typisch auf einem Live-Server ohne Quellbaum), landen Quell-Icons und Sicherung in `<addon-data>/viterex_addon/favicon/`. SVG-Quellen werden schon beim Auswählen der Datei im Browser bereinigt, bevor sie in Vorschau, Erzeugung und Upload gelangen: `<script>`, `foreignObject`, Elemente ausserhalb des SVG-Namensraums, `on*`-Handler und `javascript:`-Links werden entfernt. Links zu externen Dateien innerhalb eines Quell-SVGs werden ebenfalls entfernt. Beim Speichern optimiert der Server die Quellkopie und prüft sie erneut; bleibt sie unsicher, wird sie abgelehnt.
+
+Der [Mediapool-Upload-Hook](#svg-optimierung) ersetzt SVGs, die nicht wohlgeformt sind oder nach der Bereinigung unsicher bleiben, durch ein leeres SVG und protokolliert eine Warnung mit Dateiname.
+
+### Mehrere Umgebungen
+
+Die Einstellungen liegen in der Datenbank, Quell-Icon und Dateien im Projekt. Für den Vergleich mit den Datenbank-Einstellungen liest die Seite die neueste lesbare, gültige `favicon.json` aus Quellordner und Fallback (bei gleichem Änderungsdatum hat der Quellordner Vorrang) und zeigt bei Abweichungen einen Hinweis mit **Einstellungen aus Datei laden**. Das füllt nur das Formular; gespeichert wird erst mit **Speichern & erzeugen**.
+
+Auf einem per ydeploy deployten Staging- oder Produktivsystem warnt die Seite: Was du dort erzeugst, ersetzt der nächste Deploy, sofern du es nicht ins Projekt committest.
+
+### Template
+
+ViteRex injiziert kein HTML. Eine Zeile im `<head>` deines Templates genügt (die Seite zeigt sie dir zum Kopieren an):
 
 ```php
-<link rel="icon" type="image/png" href="/favicon-96x96.png" sizes="96x96">
-<link rel="icon" type="image/svg+xml" href="/favicon.svg">
-<link rel="shortcut icon" href="/favicon.ico">
-<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
 <?= Ynamite\ViteRex\Favicon::metaTags() ?>
-<link rel="manifest" href="/site.webmanifest">
 ```
 
-Der Helfer ersetzt handgeschriebene `theme-color`- und `apple-mobile-web-app-title`-Tags und escaped beide Werte für HTML.
+`Favicon::metaTags()` gibt alle Favicon-Tags aus: die Icon- und Manifest-Links für jene erzeugten Dateien, die im Webroot liegen, dazu `theme-color` (nur wenn gesetzt) und `apple-mobile-web-app-title`. Jeder Link trägt `?v=<Änderungszeit>`, damit dein Browser neu erzeugte Icons abruft. Alle Werte sind für HTML escaped, die Pfade folgen dem Webroot der Installation. Der App-Titel fällt auf den Kurznamen und dann auf den REDAXO-Servernamen zurück. Stehen in deinem Template noch handgeschriebene Favicon-`<link>`-Tags, entferne sie, sonst sind sie doppelt.
 
-Die beiden `@realfavicongenerator/*`-Pakete werden beim Addon-Update in die Projekt-`package.json` gemerged. Einmal `npm install` ausführen; bis dahin warnt das Plugin und überspringt die Generierung. Fehler brechen den Build nicht ab.
+Dein Projekt braucht dafür keine zusätzlichen npm-Pakete: Die Engine ist im Addon gebündelt und läuft im Browser.
 
 ---
 
@@ -458,11 +480,11 @@ ViteRex optimiert SVGs automatisch — sowohl Source-Dateien im Build als auch M
 
 In **dev** ist der Mediapool-Upload-Hook ein No-op — kein SVGO-Shell-out bei jedem Test-Upload. Räume bei Bedarf mit dem Console-Command auf. `npm run build` fasst den Mediapool nicht an (sonst würden Dateien hinter REDAXOs Rücken geändert, `rex_media` behielte alte Grösse/Datum).
 
-**Sicherheits-Effekt fürs Mediapool**: `<script>`-Tags und `on*`-Event-Handler werden bei jedem Prod/Staging-Upload entfernt — schliesst eine standardmässig vorhandene XSS-Lücke beim Hochladen von SVGs in Redaxo.
+**Sicherheits-Effekt fürs Mediapool**: `<script>`-Tags und `on*`-Event-Handler werden bei jedem Prod/Staging-Upload entfernt — schliesst eine standardmässig vorhandene XSS-Lücke beim Hochladen von SVGs in Redaxo. Grenzen: Geprüft wird nur, was der Server als `image/svg+xml` erkennt. Ist die SVG-Optimierung in den Einstellungen ausgeschaltet oder läuft die Installation als bestätigtes Dev-System, wird beim Upload nichts geprüft. Dateien, die der Server nicht eindeutig lesen kann (zum Beispiel UTF-7-kodiert oder mit mehr als 255 Verschachtelungsebenen), werden geleert. REDAXO ab 5.18 filtert SVG-Uploads zusätzlich selbst.
 
 **Cache**: Beide Pfade (Vite-Build + Console-Command) teilen sich `<cache_dir>/svg-optimized.json`. SHA1 der optimierten Bytes pro Datei; bereits optimale Files werden in Folge-Runs übersprungen. `bin/console viterex:optimize-svgs --force` ignoriert den Cache.
 
-**Idempotent / Fail-open**: SVGO-Output round-trippt unverändert; Cache verhindert dass das überhaupt bemerkt wird. Bei jedem Fehler bleibt die Datei unverändert.
+**Idempotent / Fail-open**: SVGO-Output round-trippt unverändert; Cache verhindert dass das überhaupt bemerkt wird. Die Optimierer selbst lassen die Datei bei Fehlern unverändert. Beim Mediapool-Upload werden klassische Illustrator-Exporte mit reinen Text-Entities im DOCTYPE konvertiert; ist ein Upload nicht wohlgeformt oder nach der Bereinigung weiterhin unsicher, wird er durch ein leeres SVG ersetzt und mit Dateiname als Warnung protokolliert. Ein leeres Mediapool-SVG bedeutet, dass die Datei nicht wohlgeformt war oder aktive Inhalte enthielt. Exportiere sie erneut als reines SVG.
 
 **npm-Dep**: `svgo` wird per `install.php` in die `package.json` des Projekts gemerged. Beim Upgrade von v3.2.x erscheint es automatisch in `devDependencies`; ein einmaliges `npm install` aktiviert die Optimierung. In der Lücke davor warnt das Vite-Plugin und macht nichts (kein Crash).
 
@@ -627,3 +649,4 @@ Bug-Reports & Feature-Requests auf [GitHub](https://github.com/ynamite/viterex_a
 
 - **Project Lead**: [Yves Torres](https://github.com/ynamite)
 - **Inspiriert von**: [laravel-vite-plugin](https://github.com/laravel/vite-plugin)
+- **Favicon-Engine**: [RealFaviconGenerator](https://realfavicongenerator.net/) (`@realfavicongenerator/generate-favicon`, ISC) von Philippe Bernard. Lizenzen aller gebündelten Pakete: [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md)
