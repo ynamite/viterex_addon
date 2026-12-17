@@ -1,0 +1,148 @@
+<?php
+
+namespace Ynamite\ViteRex;
+
+use DOMDocument;
+
+final class FaviconValidator
+{
+    public const SLOTS = ['favicon', 'favicon-dark', 'favicon-touch', 'favicon-manifest'];
+
+    public const GENERATED = [
+        'favicon.ico',
+        'favicon.svg',
+        'favicon-96x96.png',
+        'apple-touch-icon.png',
+        'web-app-manifest-192x192.png',
+        'web-app-manifest-512x512.png',
+        'site.webmanifest',
+    ];
+
+    public const MAX_SOURCE_BYTES = 1048576;
+
+    /** @return array{values: array<string,string>, errors: list<string>} */
+    public static function settings(array $input): array
+    {
+        $values = [];
+        $errors = [];
+        foreach (Config::keys() as $key) {
+            if (!str_starts_with($key, 'favicon_')) {
+                continue;
+            }
+
+            $value = array_key_exists($key, $input) ? $input[$key] : Config::defaultFor($key);
+            if (!is_string($value) && !is_int($value) && !is_float($value)) {
+                $values[$key] = Config::defaultFor($key);
+                $errors[] = $key;
+                continue;
+            }
+
+            $value = (string) $value;
+            $isName = in_array($key, ['favicon_name', 'favicon_short_name', 'favicon_app_title'], true);
+            if ($isName) {
+                $value = trim($value);
+            }
+            $valid = match (true) {
+                $isName => mb_strlen($value, 'UTF-8') <= 100,
+                str_ends_with($key, '_color'), str_ends_with($key, '_bg') =>
+                    preg_match('/^(?:#[0-9a-fA-F]{6})?$/D', $value) === 1,
+                str_ends_with($key, '_type') => in_array($value, ['none', 'background', 'brightness', 'invert'], true),
+                $key === 'favicon_dark_icon' => in_array($value, ['none', 'regular', 'specific'], true),
+                default => preg_match('/^\d+(?:\.\d+)?$/D', $value) === 1
+                    && (float) $value <= (str_ends_with($key, '_brightness') ? 200 : 100),
+            };
+            $values[$key] = $value;
+            if (!$valid) {
+                $errors[] = $key;
+            }
+        }
+        return ['values' => $values, 'errors' => $errors];
+    }
+
+    public static function sourceType(string $bytes): ?string
+    {
+        if (strlen($bytes) > self::MAX_SOURCE_BYTES) {
+            return null;
+        }
+        if (str_starts_with($bytes, "\x89PNG\r\n\x1a\n")) {
+            return 'png';
+        }
+        $svg = self::parseSvg($bytes);
+        return $svg !== null && !self::unsafeSvg($svg) ? 'svg' : null;
+    }
+
+    public static function generatedError(string $name, string $bytes): ?string
+    {
+        if (!in_array($name, self::GENERATED, true)) {
+            return 'name';
+        }
+        if ($bytes === '') {
+            return 'empty';
+        }
+        if ($name === 'favicon.svg') {
+            $svg = self::parseSvg($bytes);
+            if ($svg === null) {
+                return 'type';
+            }
+            return self::unsafeSvg($svg) ? 'unsafe' : null;
+        }
+        if ($name === 'site.webmanifest') {
+            $manifest = json_decode($bytes, true);
+            return is_array($manifest) && array_key_exists('icons', $manifest) ? null : 'type';
+        }
+        $signature = $name === 'favicon.ico' ? "\0\0\1\0" : "\x89PNG\r\n\x1a\n";
+        return str_starts_with($bytes, $signature) ? null : 'type';
+    }
+
+    /**
+     * @param array<string,string> $values
+     * @param list<string> $slotsPresent
+     * @return list<string>
+     */
+    public static function crossErrors(array $values, array $slotsPresent): array
+    {
+        $errors = [];
+        if (!in_array('favicon', $slotsPresent, true)) {
+            $errors[] = 'no_source';
+        }
+        if (($values['favicon_dark_icon'] ?? 'none') === 'specific' && !in_array('favicon-dark', $slotsPresent, true)) {
+            $errors[] = 'dark_source';
+        }
+        return $errors;
+    }
+
+    private static function parseSvg(string $bytes): ?DOMDocument
+    {
+        if ($bytes === '') {
+            return null;
+        }
+        $previous = libxml_use_internal_errors(true);
+        try {
+            $document = new DOMDocument();
+            $document->resolveExternals = false;
+            $document->substituteEntities = false;
+            if (!$document->loadXML($bytes, LIBXML_NONET) || $document->documentElement?->localName !== 'svg') {
+                return null;
+            }
+            return $document;
+        } finally {
+            libxml_clear_errors();
+            libxml_use_internal_errors($previous);
+        }
+    }
+
+    private static function unsafeSvg(DOMDocument $document): bool
+    {
+        foreach ($document->getElementsByTagName('*') as $element) {
+            if (strtolower($element->localName) === 'script') {
+                return true;
+            }
+            foreach ($element->attributes as $attribute) {
+                if (str_starts_with(strtolower($attribute->localName), 'on')) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+}
