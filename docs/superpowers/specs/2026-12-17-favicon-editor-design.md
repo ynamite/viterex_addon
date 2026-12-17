@@ -1,6 +1,6 @@
 # Favicon editor — design
 
-**Status:** draft, awaiting approval
+**Status:** approved
 **Date:** 2026-12-17
 **Target version:** v3.6.0 (minor — new feature; first release of the favicon integration)
 **Branch:** `feature/favicon-editor` (off `main`)
