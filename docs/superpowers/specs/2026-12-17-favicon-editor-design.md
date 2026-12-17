@@ -127,7 +127,7 @@ Kept from the unreleased commit, all in `rex_config('viterex_addon', …)` and `
 | `favicon_{…}_brightness` | 0–200 | 100 |
 | `favicon_dark_icon` | `none`/`regular`/`specific` | `none` |
 
-New, for RFG parity (exact key names are the builder's call):
+New, for RFG parity (keys: `favicon_name`, `favicon_app_title`, `favicon_manifest_bg_color`):
 
 | Setting | Meaning | Default |
 |---|---|---|
@@ -178,7 +178,7 @@ They are written to the **webroot**, `rex_path::frontend()`, not to the `public_
 
 **Icon color** is the svg.js filter from the unreleased Vite plugin (`feFlood` + `feComposite` over the source alpha), moved to the browser. It applies to an SVG master icon only; for a PNG master the control is disabled with a hint.
 
-**Settings → engine mapping** stays where it is, in `Favicon::iconSettings()`, and feeds the page's initial state. The browser builds the same shape from the form.
+**Settings → engine mapping** lives in the browser only (a pure, unit-tested JS function). The form renders the stored values and the script maps the form to engine settings, so `Favicon::iconSettings()` from the unreleased commit is deleted (changed while planning: a second PHP mapping would be dead code).
 
 **Save** is one multipart request to a backend-only `rex_api_function`: the settings, any newly chosen or removed source icons, and the seven generated files. PHP validates everything first and writes only if all of it passes — sources, generated files, then `rex_config`. The response is JSON.
 
@@ -213,7 +213,7 @@ Nothing here was ever released, so there is no migration.
 ## Verification
 
 - **Spike first:** in a throwaway page, run the bundled engine with the canvas adapter on the MASSIF logo mark (`~/Herd/vt-switzerland/src/assets/img/massif-logo-mark.svg`) and on a PNG, and compare the seven files against the output of the Node adapter for the same settings. Visually identical is the bar; if the browser route cannot reach it, stop and come back to Yves before building the UI.
-- **Unit tests (PHPUnit, pure seams):** settings validation; generated-file acceptance (names, signatures, rejection cases); source-file acceptance; `Favicon::iconSettings()` and `buildMetaTags()` (existing tests, adapted).
+- **Unit tests (PHPUnit, pure seams):** settings validation; generated-file acceptance (names, signatures, rejection cases); source-file acceptance; `Favicon::buildMetaTags()` and the app-title fallback; the JS settings mapping (`node --test`).
 - **End to end in `~/Herd/vt-switzerland/`** with the branch build of the addon installed: the front page still returns 200; choose an icon, change settings in each section, save; the seven files exist in `public/` (the webroot there) and match the previews. Screenshots via a headless browser, in light and dark backend theme. The dev server is assumed running; do not start it.
 - No tests for layout geometry.
 
