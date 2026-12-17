@@ -3,76 +3,224 @@
 /** @var rex_addon $this */
 
 use Ynamite\ViteRex\Config;
+use Ynamite\ViteRex\Csp;
+use Ynamite\ViteRex\FaviconStore;
+use Ynamite\ViteRex\FaviconValidator;
+use Ynamite\ViteRex\Server;
 
 if (!rex::getUser()->isAdmin()) {
     echo rex_view::error(rex_i18n::msg('viterex_no_permission'));
     return;
 }
 
-$form = rex_config_form::factory('viterex_addon');
+// rex_i18n::msg() already HTML-escapes; rawMsg() is used where the text leaves as JSON or carries markup.
+$l = static fn(string $key): string => rex_i18n::msg($key);
+$stored = FaviconValidator::settings(Config::all())['values'];
+$v = static fn(string $key): string => rex_escape($stored[$key]);
+$siteName = (string) rex::getServerName();
 
-$field = $form->addTextField('favicon_theme_color');
-$field->setLabel(rex_i18n::msg('viterex_field_favicon_theme_color'));
-$field->setAttribute('placeholder', '#rrggbb');
-$field->getValidator()->add('match', rex_i18n::msg('viterex_field_favicon_theme_color_invalid'), '/^(?:#[0-9a-fA-F]{6})?$/D');
+// --- State handed to the editor script ---------------------------------------
 
-$field = $form->addTextField('favicon_fg_color');
-$field->setLabel(rex_i18n::msg('viterex_field_favicon_fg_color'));
-$field->setAttribute('placeholder', '#rrggbb');
-$field->getValidator()->add('match', rex_i18n::msg('viterex_field_favicon_theme_color_invalid'), '/^(?:#[0-9a-fA-F]{6})?$/D');
-$field->setNotice(rex_i18n::msg('viterex_field_favicon_fg_color_notice'));
-
-$field = $form->addTextField('favicon_short_name');
-$field->setLabel(rex_i18n::msg('viterex_field_favicon_short_name'));
-$field->setAttribute('placeholder', (string) rex::getServerName());
-$field->setNotice(rex_i18n::msg('viterex_field_favicon_short_name_notice'));
-
-foreach (['desktop', 'dark', 'touch', 'manifest'] as $group) {
-    $form->addFieldset(rex_i18n::msg('viterex_favicon_group_' . $group));
-    $prefix = 'favicon_' . $group . '_';
-
-    if ($group === 'dark') {
-        $field = $form->addSelectField('favicon_dark_icon', Config::get('favicon_dark_icon'));
-        $field->setLabel(rex_i18n::msg('viterex_field_favicon_dark_icon'));
-        foreach (['none', 'regular', 'specific'] as $type) {
-            $field->getSelect()->addOption(rex_i18n::msg('viterex_favicon_dark_' . $type), $type);
-        }
-        $field->getValidator()->add('notEmpty', rex_i18n::msg('viterex_field_favicon_selection_invalid'));
-        $field->getValidator()->add('match', rex_i18n::msg('viterex_field_favicon_selection_invalid'), '/^(none|regular|specific)$/D');
-        $field->setNotice(rex_i18n::msg('viterex_field_favicon_dark_icon_notice'));
+$dirs = FaviconStore::sourceDirs();
+$sources = [];
+foreach (FaviconValidator::SLOTS as $slot) {
+    $path = FaviconStore::find($dirs, $slot);
+    $bytes = $path !== null ? rex_file::get($path) : null;
+    if ($bytes === null) {
+        continue;
     }
-
-    $field = $form->addSelectField($prefix . 'type', Config::get($prefix . 'type'));
-    $field->setLabel(rex_i18n::msg('viterex_field_favicon_type'));
-    foreach (['none', 'background', 'brightness', 'invert'] as $type) {
-        $field->getSelect()->addOption(rex_i18n::msg('viterex_favicon_type_' . $type), $type);
-    }
-    $field->getValidator()->add('notEmpty', rex_i18n::msg('viterex_field_favicon_selection_invalid'));
-    $field->getValidator()->add('match', rex_i18n::msg('viterex_field_favicon_selection_invalid'), '/^(none|background|brightness|invert)$/D');
-
-    $field = $form->addTextField($prefix . 'bg', Config::get($prefix . 'bg'));
-    $field->setLabel(rex_i18n::msg('viterex_field_favicon_bg'));
-    $field->setAttribute('placeholder', '#ffffff');
-    $field->getValidator()->add('match', rex_i18n::msg('viterex_field_favicon_theme_color_invalid'), '/^(?:#[0-9a-fA-F]{6})?$/D');
-    $field->setNotice(rex_i18n::msg('viterex_field_favicon_background_notice'));
-
-    foreach (['radius' => 100, 'scale' => 100, 'brightness' => 200] as $key => $max) {
-        $field = $form->addInputField('number', $prefix . $key, Config::get($prefix . $key), ['min' => 0, 'max' => $max, 'step' => 'any', 'required' => 'required']);
-        $field->setLabel(rex_i18n::msg('viterex_field_favicon_' . $key));
-        $message = rex_i18n::msg('viterex_field_favicon_percent_invalid', $max);
-        $field->getValidator()->add('notEmpty', $message);
-        $field->getValidator()->add('match', $message, '/^\d+(?:\.\d+)?$/D');
-        $field->getValidator()->add('min', $message, 0);
-        $field->getValidator()->add('max', $message, $max);
-        $field->setNotice(rex_i18n::msg($key === 'brightness' ? 'viterex_field_favicon_brightness_notice' : 'viterex_field_favicon_background_notice'));
-    }
+    $type = pathinfo($path, PATHINFO_EXTENSION);
+    $sources[$slot] = [
+        'name' => basename($path),
+        'type' => $type,
+        'dataUrl' => 'data:' . ($type === 'svg' ? 'image/svg+xml' : 'image/png') . ';base64,' . base64_encode($bytes),
+    ];
 }
 
-$fragment = new rex_fragment();
-$fragment->setVar('class', 'edit', false);
-$fragment->setVar('title', rex_i18n::msg('viterex_section_favicon'), false);
-$fragment->setVar('body', $form->getMessage() . $form->get(), false);
-echo $fragment->parse('core/page/section.php');
+// The backup file is only offered when it holds something the database doesn't.
+$backup = array_intersect_key(FaviconStore::readBackup($dirs) ?? [], $stored);
+$backup = array_map(strval(...), array_filter($backup, is_scalar(...)));
+$backupDiffers = array_diff_assoc($backup, $stored) !== [];
 
-// The Vite plugin reads favicon values from structure.json (see settings.php).
-Config::syncStructureJson();
+$generated = [];
+foreach (FaviconValidator::GENERATED as $name) {
+    if (is_file(rex_path::frontend($name))) {
+        $generated[] = $name;
+    }
+}
+$icoPath = rex_path::frontend('favicon.ico');
+
+$msgKeys = [
+    'choose', 'replace', 'saving', 'saved', 'session_expired', 'too_large', 'not_svg_or_png',
+    'png_no_color', 'generated_at', 'never_generated', 'save_failed',
+];
+$state = [
+    'sources' => (object) $sources,
+    'siteName' => $siteName,
+    'backup' => $backupDiffers ? $backup : null,
+    'generatedAt' => is_file($icoPath) ? filemtime($icoPath) : null,
+    'files' => $generated,
+    'maxSourceBytes' => FaviconValidator::MAX_SOURCE_BYTES,
+    'saveUrl' => rex_url::backendPage('viterex_addon/favicon', rex_api_viterex_favicon::getUrlParams(), false),
+    'msg' => array_combine($msgKeys, array_map(static fn(string $key): string => rex_i18n::rawMsg('viterex_favicon_' . $key), $msgKeys)),
+];
+
+// --- Control builders --------------------------------------------------------
+
+$segment = static function (string $name, array $options, string $current, string $label) use ($l): string {
+    $html = '<div class="vf-seg" role="radiogroup" aria-label="' . $l($label) . '">';
+    foreach ($options as $value => $key) {
+        $html .= '<label><input type="radio" name="' . rex_escape($name) . '" value="' . rex_escape($value) . '"'
+            . ($current === $value ? ' checked' : '') . '><span>' . $l($key) . '</span></label>';
+    }
+    return $html . '</div>';
+};
+
+$color = static function (string $key, string $label, bool $optional = false) use ($l, $v): string {
+    $id = 'vf-' . $key;
+    return '<div class="vf-field"><label for="' . $id . '">' . $l($label) . '</label><span class="vf-color">'
+        . '<input type="color" data-color-for="' . $key . '" aria-label="' . $l($label) . '" tabindex="-1">'
+        . '<input type="text" class="form-control" id="' . $id . '" name="settings[' . $key . ']" value="' . $v($key) . '"'
+        . ' pattern="#[0-9a-fA-F]{6}" maxlength="7" spellcheck="false" placeholder="' . ($optional ? '–' : '#rrggbb') . '"'
+        . ($optional ? '' : ' required') . '></span></div>';
+};
+
+$range = static function (string $key, string $label, int $max) use ($l, $v): string {
+    $id = 'vf-' . $key;
+    return '<div class="vf-field vf-range"><label for="' . $id . '">' . $l($label) . '</label>'
+        . '<input type="range" id="' . $id . '" name="settings[' . $key . ']" min="0" max="' . $max . '" step="1" value="' . $v($key) . '"></div>';
+};
+
+$text = static function (string $key, string $label, string $placeholder) use ($l, $v): string {
+    $id = 'vf-' . $key;
+    return '<div class="vf-field"><label for="' . $id . '">' . $l($label) . '</label>'
+        . '<input type="text" class="form-control" id="' . $id . '" name="settings[' . $key . ']" value="' . $v($key) . '"'
+        . ' maxlength="100" placeholder="' . rex_escape($placeholder) . '"></div>';
+};
+
+$types = [
+    'none' => 'viterex_favicon_type_none', 'background' => 'viterex_favicon_type_background',
+    'brightness' => 'viterex_favicon_type_brightness', 'invert' => 'viterex_favicon_type_invert',
+];
+$transform = static function (string $group) use ($segment, $color, $range, $types, $stored): string {
+    $prefix = 'favicon_' . $group . '_';
+    return '<div class="vf-transform">'
+        . $segment('settings[' . $prefix . 'type]', $types, $stored[$prefix . 'type'], 'viterex_field_favicon_type')
+        . '<div class="vf-when-background">'
+        . $color($prefix . 'bg', 'viterex_field_favicon_bg')
+        . $range($prefix . 'radius', 'viterex_field_favicon_radius', 100)
+        . $range($prefix . 'scale', 'viterex_field_favicon_scale', 100)
+        . '</div><div class="vf-when-brightness">'
+        . $range($prefix . 'brightness', 'viterex_field_favicon_brightness', 200)
+        . '</div></div>';
+};
+
+$file = static function (string $slot, string $label, bool $removable = true) use ($l): string {
+    return '<div class="vf-field vf-own" data-own="' . $slot . '"><span class="vf-own-label">' . $l($label) . '</span>'
+        . '<span class="vf-own-thumb" data-thumb="' . $slot . '"></span>'
+        . '<label class="btn btn-default btn-xs vf-file"><span data-file-label="' . $slot . '">' . $l('viterex_favicon_choose') . '</span>'
+        . '<input type="file" data-slot="' . $slot . '" accept=".svg,.png,image/svg+xml,image/png"></label>'
+        . ($removable ? '<button type="button" class="btn btn-default btn-xs" data-remove="' . $slot . '">' . $l('viterex_favicon_remove') . '</button>' : '')
+        . '</div>';
+};
+
+$section = static function (string $title, string $body, string $name): string {
+    $fragment = new rex_fragment();
+    $fragment->setVar('class', 'edit', false);
+    $fragment->setVar('title', rex_i18n::msg($title), false);
+    $fragment->setVar('body', '<div class="vf-section" data-section="' . $name . '">' . $body . '</div>', false);
+    return $fragment->parse('core/page/section.php');
+};
+$row = static fn(string $settings, string $preview): string
+    => '<div class="vf-row"><div class="vf-settings">' . $settings . '</div><div class="vf-preview" aria-hidden="true">' . $preview . '</div></div>';
+
+// --- Notices -----------------------------------------------------------------
+
+if (Server::isProductionDeployment() || Server::isStagingDeployment()) {
+    echo rex_view::warning(rex_i18n::msg('viterex_favicon_stage_warning'));
+}
+if ($backupDiffers) {
+    echo rex_view::info(
+        rex_i18n::msg('viterex_favicon_backup_notice')
+        . ' <button type="button" class="btn btn-default btn-xs" data-load-backup form="viterex-favicon">'
+        . rex_i18n::msg('viterex_favicon_backup_load') . '</button>',
+    );
+}
+
+// --- Sections ----------------------------------------------------------------
+
+$host = rex_escape((string) (parse_url((string) rex::getServer(), PHP_URL_HOST) ?: $siteName));
+$site = '<span data-text="siteName">' . rex_escape($siteName) . '</span>';
+
+$sourceBody = '<div class="vf-source">'
+    . '<span class="vf-source-thumb" data-thumb="favicon"></span>'
+    . '<div class="vf-source-meta"><strong data-source-name>' . rex_escape($sources['favicon']['name'] ?? '') . '</strong>'
+    . '<span class="vf-source-empty">' . $l('viterex_favicon_source_empty') . '</span>'
+    . '<small data-generated></small></div>'
+    . '<div class="vf-source-color">' . $color('favicon_fg_color', 'viterex_field_favicon_fg_color', true)
+    . '<small class="vf-hint" data-png-hint hidden>' . $l('viterex_favicon_png_no_color') . '</small></div>'
+    . '<label class="btn btn-primary vf-file"><span data-file-label="favicon">'
+    . $l(isset($sources['favicon']) ? 'viterex_favicon_replace' : 'viterex_favicon_choose') . '</span>'
+    . '<input type="file" data-slot="favicon" accept=".svg,.png,image/svg+xml,image/png"></label>'
+    . '</div>';
+
+$darkOptions = [
+    'none' => 'viterex_favicon_dark_none', 'regular' => 'viterex_favicon_dark_regular', 'specific' => 'viterex_favicon_dark_specific',
+];
+$desktopBody = $row(
+    $segment('vf_desktop_pane', ['regular' => 'viterex_favicon_pane_regular', 'dark' => 'viterex_favicon_pane_dark'], 'regular', 'viterex_favicon_section_desktop')
+    . '<div class="vf-pane" data-pane="regular">' . $transform('desktop') . '</div>'
+    . '<div class="vf-pane" data-pane="dark">'
+    . '<div class="vf-field"><span class="vf-own-label">' . $l('viterex_field_favicon_dark_icon') . '</span>'
+    . $segment('settings[favicon_dark_icon]', $darkOptions, $stored['favicon_dark_icon'], 'viterex_field_favicon_dark_icon') . '</div>'
+    . '<div class="vf-when-specific">' . $file('favicon-dark', 'viterex_favicon_own_dark') . '</div>'
+    . '<div class="vf-when-dark">' . $transform('dark') . '</div>'
+    . '</div>',
+    '<div class="vf-tabs">'
+    . '<div class="vf-tab vf-tab--light"><span class="vf-icon" data-preview="desktop"></span>' . $site . '</div>'
+    . '<div class="vf-tab vf-tab--dark"><span class="vf-icon" data-preview="desktopDark"></span>' . $site . '</div>'
+    . '</div>'
+    . '<div class="vf-google"><span class="vf-icon" data-preview="desktop"></span>'
+    . '<span class="vf-google-site">' . $site . '<small>https://' . $host . '</small></span>'
+    . '<b>' . $site . '</b><p>' . $l('viterex_favicon_google_snippet') . '</p></div>',
+);
+
+$touchBody = $row(
+    $transform('touch')
+    . $text('favicon_app_title', 'viterex_field_favicon_app_title', $stored['favicon_short_name'] !== '' ? $stored['favicon_short_name'] : $siteName)
+    . $file('favicon-touch', 'viterex_favicon_own_touch'),
+    '<div class="vf-home vf-home--ios"><span class="vf-icon" data-preview="touch"></span><span data-text="appTitle"></span></div>',
+);
+
+$manifestBody = $row(
+    $text('favicon_name', 'viterex_field_favicon_name', $siteName)
+    . $text('favicon_short_name', 'viterex_field_favicon_short_name', $siteName)
+    . $color('favicon_theme_color', 'viterex_field_favicon_theme_color', true)
+    . $color('favicon_manifest_bg_color', 'viterex_field_favicon_manifest_bg_color')
+    . $transform('manifest')
+    . $file('favicon-manifest', 'viterex_favicon_own_manifest'),
+    '<div class="vf-home vf-home--android"><span class="vf-icon" data-preview="manifest"></span><span data-text="shortName"></span></div>'
+    . '<small class="vf-hint">' . $l('viterex_favicon_maskable_hint') . '</small>',
+);
+
+$markupBody = '<p class="vf-hint">' . rex_i18n::rawMsg('viterex_favicon_markup_notice') . '</p>'
+    . '<textarea class="form-control vf-markup" data-markup readonly rows="7" spellcheck="false"></textarea>';
+
+echo '<form id="viterex-favicon" class="viterex-favicon" novalidate data-has-source="' . (isset($sources['favicon']) ? '1' : '0') . '">';
+echo $section('viterex_favicon_section_source', $sourceBody, 'source');
+echo $section('viterex_favicon_section_desktop', $desktopBody, 'desktop');
+echo $section('viterex_favicon_section_touch', $touchBody, 'touch');
+echo $section('viterex_favicon_section_manifest', $manifestBody, 'manifest');
+echo $section('viterex_favicon_section_markup', $markupBody, 'markup');
+echo '<div class="vf-footer"><ul class="vf-files" data-files></ul>'
+    . '<div class="vf-status" data-status role="status" aria-live="polite"></div>'
+    . '<button type="submit" class="btn btn-save" data-save>' . $l('viterex_favicon_save') . '</button></div>';
+echo '</form>';
+
+// --- Assets ------------------------------------------------------------------
+
+$version = '?v=' . rawurlencode($this->getVersion());
+echo '<script type="application/json" id="viterex-favicon-state"' . Csp::attr() . '>'
+    . json_encode($state, JSON_HEX_TAG | JSON_HEX_AMP | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR) . '</script>';
+echo '<link rel="stylesheet" href="' . rex_escape($this->getAssetsUrl('favicon/viterex-favicon.css') . $version) . '"' . Csp::attr() . '>';
+echo '<script defer src="' . rex_escape($this->getAssetsUrl('favicon/viterex-favicon.js') . $version) . '"' . Csp::attr() . '></script>';

@@ -11,6 +11,8 @@ export default defineConfig({
 		emptyOutDir: true,
 		sourcemap: false,
 		target: "es2022",
+		// IIFE output would otherwise inline the CSS into the script (unstyled page until it runs).
+		cssCodeSplit: false,
 		rollupOptions: {
 			input: resolve(__dirname, "assets-src/favicon/editor.js"),
 			output: {
