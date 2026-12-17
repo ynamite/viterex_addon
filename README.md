@@ -426,6 +426,8 @@ Jede Plattform bietet die Transformationen Keine, Hintergrund (Farbe, Eckenradiu
 
 Die Vorschau ist exakt: Sie wird im Browser von derselben Engine und mit denselben Einstellungen gezeichnet, die beim Speichern die Dateien erzeugen.
 
+Mit einem eigenen Dark-Mode-Icon führt die Engine beide Icons in einer `favicon.svg` zusammen. Gleiche Klassennamen oder IDs können dabei kollidieren, weil die RealFaviconGenerator-Engine sie nicht isoliert. Verwende in den beiden Dateien unterschiedliche Klassennamen und IDs oder Inline-Styles.
+
 ### Was gespeichert wird
 
 | Was | Wo |
@@ -437,7 +439,7 @@ Die Vorschau ist exakt: Sie wird im Browser von derselben Engine und mit denselb
 
 Bestehende Favicon-Dateien im Webroot werden ohne Rückfrage überschrieben. Committe die erzeugten Dateien, die Quell-Icons und `favicon.json` wie jede andere Projektdatei.
 
-Ein Quell-Icon, das schon im Ordner liegt, übernimmt der Editor automatisch – du kannst die Datei also auch von Hand ablegen. Ist der Ordner nicht beschreibbar (typisch auf einem Live-Server ohne Quellbaum), landen Quell-Icons und Sicherung in `<addon-data>/viterex_addon/favicon/`. SVG-Quellen werden beim Speichern bereinigt (`<script>` und `on*`-Handler entfernt).
+Ein Quell-Icon, das schon im Ordner liegt, übernimmt der Editor automatisch – du kannst die Datei also auch von Hand ablegen. Ist der Ordner nicht beschreibbar (typisch auf einem Live-Server ohne Quellbaum), landen Quell-Icons und Sicherung in `<addon-data>/viterex_addon/favicon/`. SVG-Quellen werden schon beim Auswählen der Datei im Browser bereinigt, bevor sie in Vorschau, Erzeugung und Upload gelangen: `<script>`, `foreignObject`, Elemente ausserhalb des SVG-Namensraums, `on*`-Handler und `javascript:`-Links werden entfernt. Beim Speichern optimiert der Server die Quellkopie und prüft sie erneut; bleibt sie unsicher, wird sie abgelehnt.
 
 ### Mehrere Umgebungen
 

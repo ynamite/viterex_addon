@@ -75,6 +75,49 @@ final class FaviconValidatorTest extends TestCase
         $this->assertSame('svg', FaviconValidator::sourceType('<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd"><svg xmlns="http://www.w3.org/2000/svg"/>'));
     }
 
+    public function testActiveContentBeyondScriptsIsUnsafe(): void
+    {
+        $svg = static fn(string $inner): string => '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">' . $inner . '</svg>';
+        $unsafe = [
+            $svg('<foreignObject><iframe xmlns="http://www.w3.org/1999/xhtml" srcdoc="&lt;script&gt;alert(1)&lt;/script&gt;"/></foreignObject>'),
+            $svg('<FOREIGNOBJECT/>'),
+            $svg('<img xmlns="http://www.w3.org/1999/xhtml" src="x"/>'),
+            $svg('<a href="javascript:alert(1)"><rect width="1" height="1"/></a>'),
+            $svg('<a xlink:href=" JaVa&#9;Script:alert(1)"><rect width="1" height="1"/></a>'),
+            '<?xml-stylesheet href="x.css" type="text/css"?>' . $svg('<path d="M0 0"/>'),
+        ];
+        foreach ($unsafe as $bytes) {
+            $this->assertSame('unsafe', FaviconValidator::svgError($bytes), $bytes);
+            $this->assertSame('unsafe', FaviconValidator::generatedError('favicon.svg', $bytes), $bytes);
+        }
+    }
+
+    public function testOrdinarySvgFeaturesStaySafe(): void
+    {
+        $ok = '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 4 4">'
+            . '<defs><linearGradient id="g"><stop offset="0" stop-color="#000"/></linearGradient><path id="p" d="M0 0h4v4z"/></defs>'
+            . '<style>@media (prefers-color-scheme: dark){path{fill:#fff}}</style>'
+            . '<use href="#p" fill="url(#g)"/><use xlink:href="#p"/><a href="https://example.org/"><image href="data:image/png;base64,AAAA" width="1" height="1"/></a></svg>';
+        $this->assertNull(FaviconValidator::svgError($ok));
+        $this->assertNull(FaviconValidator::generatedError('favicon.svg', $ok));
+    }
+
+    public function testSvgSafetyChecksRootNamespacesAndNestedProcessingInstructions(): void
+    {
+        foreach ([
+            '<svg/>',
+            '<svg xmlns="urn:other"/>',
+            '<svg xmlns="http://www.w3.org/2000/svg"><g xmlns=""/></svg>',
+            '<svg xmlns="http://www.w3.org/2000/svg" href=" JaVa&#10;&#13;&#127;Script:alert(1)"/>',
+            '<svg xmlns="http://www.w3.org/2000/svg"><g><?XML-STYLESHEET href="x.css"?></g></svg>',
+            '<svg xmlns="http://www.w3.org/2000/svg"/><?xml-stylesheet href="x.css"?>',
+        ] as $bytes) {
+            $this->assertSame('svg', FaviconValidator::sourceType($bytes), $bytes);
+            $this->assertSame('unsafe', FaviconValidator::svgError($bytes), $bytes);
+            $this->assertSame('unsafe', FaviconValidator::generatedError('favicon.svg', $bytes), $bytes);
+        }
+    }
+
     public function testNamespaceInvalidXmlIsNotSvg(): void
     {
         $bad = '<svg xmlns="http://www.w3.org/2000/svg"><x:g/></svg>';
@@ -111,7 +154,7 @@ final class FaviconValidatorTest extends TestCase
                 $this->assertSame('type', FaviconValidator::svgError('<svg><x:g/></svg>'));
                 $this->assertSame($internal, libxml_use_internal_errors());
                 $this->assertSame([], libxml_get_errors());
-                $this->assertNull(FaviconValidator::svgError('<svg/>'));
+                $this->assertNull(FaviconValidator::svgError('<svg xmlns="http://www.w3.org/2000/svg"/>'));
                 $this->assertSame($internal, libxml_use_internal_errors());
             }
         } finally {

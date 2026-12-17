@@ -146,12 +146,25 @@ final class FaviconValidator
         if ($document->doctype !== null) {
             return true;
         }
-        foreach ($document->getElementsByTagName('*') as $element) {
-            if (strtolower($element->localName) === 'script') {
+        $nodes = [$document];
+        while ($node = array_pop($nodes)) {
+            foreach ($node->childNodes as $child) {
+                $nodes[] = $child;
+            }
+            if ($node->nodeType === XML_PI_NODE && strtolower($node->nodeName) === 'xml-stylesheet') {
                 return true;
             }
-            foreach ($element->attributes as $attribute) {
-                if (str_starts_with(strtolower($attribute->localName), 'on')) {
+            if ($node->nodeType !== XML_ELEMENT_NODE) {
+                continue;
+            }
+            if ($node->namespaceURI !== 'http://www.w3.org/2000/svg'
+                || in_array(strtolower($node->localName), ['script', 'foreignobject'], true)) {
+                return true;
+            }
+            foreach ($node->attributes as $attribute) {
+                $name = strtolower($attribute->localName);
+                if (str_starts_with($name, 'on')
+                    || ($name === 'href' && str_starts_with(strtolower(preg_replace('/[\x00-\x20\x7f]/', '', $attribute->value)), 'javascript:'))) {
                     return true;
                 }
             }

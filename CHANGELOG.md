@@ -17,7 +17,9 @@
   engine and settings that produce the files.
 - **Source icons live in the project**: `<assets_source_dir>/img/favicon.svg|png`, plus optional `favicon-dark.*`,
   `favicon-touch.*` and `favicon-manifest.*`. A file already there is picked up. When that folder is not writable the
-  addon data folder is used. SVG sources are cleaned on save and refused if they still carry scripts.
+  addon data folder is used. SVG sources are sanitized in the browser before preview, generation and upload, removing
+  scripts, foreignObject, non-SVG elements, event handlers and javascript: links. The server optimizes the stored source
+  copy and refuses it if it is still unsafe.
 - **Settings backup** `favicon.json` beside the source icons, overwritten on every save. When it differs from the
   settings in the database, the page offers **Load settings from file**.
 - **`Ynamite\ViteRex\Favicon::metaTags()`** emits escaped `theme-color` (when set) and `apple-mobile-web-app-title`
@@ -31,6 +33,8 @@
 ### Notes
 
 - Existing favicon files in the webroot are overwritten without a backup.
+- With a separate dark-mode icon, the engine merges both icons into one `favicon.svg` without isolating class names or IDs; use different names in the two files or inline styles to avoid collisions.
+- Generated `favicon.svg` is refused if it contains scripts, event handlers, foreign content or javascript: links.
 - Uploads are admin-only and CSRF-protected; generated files are accepted only under the seven fixed names and checked
   by content; files are written through a temp file and rename, so a failed write never truncates an existing file.
 
