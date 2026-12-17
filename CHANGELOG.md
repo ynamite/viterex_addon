@@ -40,6 +40,7 @@
 
 ### Notes
 
+- PNG uploads use image metadata checks; generated PNGs require exact dimensions, ICO entries must stay within the file, and manifest icons must form a non-empty list with string sources.
 - The Favicon page is admin-only in the navigation (`package.yml`).
 - Existing favicon files in the webroot are overwritten without a backup.
 - With a separate dark-mode icon, its IDs and locally styled classes are prefixed with `dark-` at load time, including selectors and references, so the merged `favicon.svg` keeps both icons isolated. Stored sources remain unprefixed.

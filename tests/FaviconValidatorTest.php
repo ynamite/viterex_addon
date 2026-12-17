@@ -75,7 +75,7 @@ final class FaviconValidatorTest extends TestCase
     public function testSourceTypeIsDecidedByContent(): void
     {
         $this->assertSame('svg', FaviconValidator::sourceType('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 3"/>'));
-        $this->assertSame('png', FaviconValidator::sourceType("\x89PNG\r\n\x1a\n" . str_repeat("\0", 32)));
+        $this->assertSame('png', FaviconValidator::sourceType(self::png(4, 3)));
         $this->assertNull(FaviconValidator::sourceType('<?php echo 1;'));
         $this->assertNull(FaviconValidator::sourceType('GIF89a'));
         $this->assertNull(FaviconValidator::sourceType(str_repeat('a', FaviconValidator::MAX_SOURCE_BYTES + 1)));
@@ -83,10 +83,10 @@ final class FaviconValidatorTest extends TestCase
 
     public function testGeneratedFilesMustMatchNameAndType(): void
     {
-        $png = "\x89PNG\r\n\x1a\n" . str_repeat("\0", 32);
+        $png = self::png(180, 180);
         $this->assertNull(FaviconValidator::generatedError('apple-touch-icon.png', $png));
-        $this->assertNull(FaviconValidator::generatedError('favicon.ico', "\0\0\1\0" . str_repeat("\0", 32)));
-        $this->assertNull(FaviconValidator::generatedError('site.webmanifest', '{"name":"x","icons":[]}'));
+        $this->assertNull(FaviconValidator::generatedError('favicon.ico', self::ico()));
+        $this->assertNull(FaviconValidator::generatedError('site.webmanifest', '{"name":"x","icons":[{"src":"icon.png"}]}'));
         $this->assertNull(FaviconValidator::generatedError('favicon.svg', '<svg xmlns="http://www.w3.org/2000/svg"><style>@media (prefers-color-scheme: dark){path{fill:#fff}}</style><path d="M0 0"/></svg>'));
         $this->assertSame('name', FaviconValidator::generatedError('index.php', $png));
         $this->assertSame('name', FaviconValidator::generatedError('../favicon.ico', "\0\0\1\0"));
@@ -95,6 +95,70 @@ final class FaviconValidatorTest extends TestCase
         $this->assertSame('type', FaviconValidator::generatedError('site.webmanifest', '<html>'));
         $this->assertSame('unsafe', FaviconValidator::generatedError('favicon.svg', '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>'));
         $this->assertSame('unsafe', FaviconValidator::generatedError('favicon.svg', '<svg xmlns="http://www.w3.org/2000/svg" onload="x()"/>'));
+    }
+
+    public function testSourcePngNeedsReadableImageData(): void
+    {
+        foreach ([
+            "\x89PNG\r\n\x1a\n",
+            substr(self::png(4, 3), 0, 16),
+            base64_decode('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'),
+        ] as $bytes) {
+            $this->assertNull(FaviconValidator::sourceType($bytes));
+        }
+    }
+
+    public function testGeneratedPngsRequireTheirExactDimensions(): void
+    {
+        foreach ([
+            'favicon-96x96.png' => 96,
+            'apple-touch-icon.png' => 180,
+            'web-app-manifest-192x192.png' => 192,
+            'web-app-manifest-512x512.png' => 512,
+        ] as $name => $size) {
+            $png = self::png($size, $size);
+            $this->assertNull(FaviconValidator::generatedError($name, $png), $name);
+            $this->assertSame('type', FaviconValidator::generatedError($name, self::png($size - 1, $size)), $name);
+            $this->assertSame('type', FaviconValidator::generatedError($name, self::png($size, $size - 1)), $name);
+            $this->assertSame('type', FaviconValidator::generatedError($name, substr($png, 0, 16)), $name);
+            $this->assertSame('type', FaviconValidator::generatedError($name, self::ico()), $name);
+        }
+    }
+
+    public function testIcoRequiresACompleteDirectoryAndInBoundsImages(): void
+    {
+        $ico = self::ico();
+        $png = self::png(16, 16);
+        $entry = pack('CCCCvvVV', 16, 16, 0, 0, 1, 32, strlen($png), 38);
+        $twoImages = pack('vvv', 0, 1, 2) . $entry . $entry . $png;
+        $this->assertNull(FaviconValidator::generatedError('favicon.ico', $twoImages));
+        foreach ([
+            "\0\0\1\0",
+            pack('vvv', 0, 2, 1) . substr($ico, 6),
+            pack('vvv', 0, 1, 0),
+            substr($ico, 0, 21),
+            substr_replace($ico, pack('v', 2), 4, 2),
+            substr_replace($ico, pack('V', strlen($ico)), 18, 4),
+            substr_replace($ico, pack('V', strlen($ico)), 14, 4),
+            substr($ico, 0, -1),
+            substr_replace($twoImages, pack('V', strlen($twoImages)), 34, 4),
+        ] as $bytes) {
+            $this->assertSame('type', FaviconValidator::generatedError('favicon.ico', $bytes));
+        }
+    }
+
+    public function testManifestRequiresANonEmptyListOfIconsWithStringSources(): void
+    {
+        foreach ([
+            'null', '[]', '{}', '{"icons":null}', '{"icons":[]}',
+            '{"icons":{"icon":{"src":"icon.png"}}}',
+            '{"icons":[null]}', '{"icons":["icon.png"]}', '{"icons":[{}]}',
+            '{"icons":[{"src":null}]}', '{"icons":[{"src":1}]}',
+            '{"icons":[{"src":"icon.png"},{"src":false}]}',
+        ] as $bytes) {
+            $this->assertSame('type', FaviconValidator::generatedError('site.webmanifest', $bytes), $bytes);
+        }
+        $this->assertNull(FaviconValidator::generatedError('site.webmanifest', '{"icons":[{"src":"a.png"},{"src":"b.png"}]}'));
     }
 
     public function testSvgWithDoctypeOrEntitiesIsUnsafeAsGeneratedFile(): void
@@ -217,5 +281,23 @@ final class FaviconValidatorTest extends TestCase
         $this->assertSame(['dark_source'], FaviconValidator::crossErrors($values, ['favicon']));
         $this->assertSame([], FaviconValidator::crossErrors($values, ['favicon', 'favicon-dark']));
         $this->assertSame(['no_source'], FaviconValidator::crossErrors(FaviconValidator::settings([])['values'], []));
+    }
+
+    private static function png(int $width, int $height): string
+    {
+        $chunk = static fn (string $type, string $data): string =>
+            pack('N', strlen($data)) . $type . $data . pack('N', crc32($type . $data));
+        return "\x89PNG\r\n\x1a\n"
+            . $chunk('IHDR', pack('NNCCCCC', $width, $height, 8, 6, 0, 0, 0))
+            . $chunk('IDAT', gzcompress(str_repeat(str_repeat("\0", 1 + $width * 4), $height)))
+            . $chunk('IEND', '');
+    }
+
+    private static function ico(): string
+    {
+        $png = self::png(16, 16);
+        return pack('vvv', 0, 1, 1)
+            . pack('CCCCvvVV', 16, 16, 0, 0, 1, 32, strlen($png), 22)
+            . $png;
     }
 }

@@ -73,7 +73,8 @@ final class FaviconValidator
         if (strlen($bytes) > self::MAX_SOURCE_BYTES) {
             return null;
         }
-        if (str_starts_with($bytes, "\x89PNG\r\n\x1a\n")) {
+        $image = @getimagesizefromstring($bytes);
+        if ($image !== false && $image[2] === IMAGETYPE_PNG) {
             return 'png';
         }
         return self::parseSvg($bytes) !== null ? 'svg' : null;
@@ -101,10 +102,43 @@ final class FaviconValidator
         }
         if ($name === 'site.webmanifest') {
             $manifest = json_decode($bytes, true);
-            return is_array($manifest) && array_key_exists('icons', $manifest) ? null : 'type';
+            $icons = is_array($manifest) ? ($manifest['icons'] ?? null) : null;
+            if (!is_array($icons) || $icons === [] || !array_is_list($icons)) {
+                return 'type';
+            }
+            foreach ($icons as $icon) {
+                if (!is_array($icon) || !is_string($icon['src'] ?? null)) {
+                    return 'type';
+                }
+            }
+            return null;
         }
-        $signature = $name === 'favicon.ico' ? "\0\0\1\0" : "\x89PNG\r\n\x1a\n";
-        return str_starts_with($bytes, $signature) ? null : 'type';
+        if ($name === 'favicon.ico') {
+            $length = strlen($bytes);
+            if ($length < 6 || !str_starts_with($bytes, "\0\0\1\0")) {
+                return 'type';
+            }
+            $count = unpack('vcount', $bytes, 4)['count'];
+            if ($count < 1 || 6 + 16 * $count > $length) {
+                return 'type';
+            }
+            for ($index = 0; $index < $count; ++$index) {
+                $entry = unpack('Vsize/Voffset', $bytes, 6 + 16 * $index + 8);
+                if ($entry['offset'] + $entry['size'] > $length) {
+                    return 'type';
+                }
+            }
+            return null;
+        }
+        $size = match ($name) {
+            'favicon-96x96.png' => 96,
+            'apple-touch-icon.png' => 180,
+            'web-app-manifest-192x192.png' => 192,
+            'web-app-manifest-512x512.png' => 512,
+        };
+        $image = @getimagesizefromstring($bytes);
+        return $image !== false && $image[2] === IMAGETYPE_PNG && $image[0] === $size && $image[1] === $size
+            ? null : 'type';
     }
 
     /**
