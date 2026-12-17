@@ -1,6 +1,6 @@
 import { propsFor } from "prop-for-that";
 import "./editor.css";
-import { createBrowserAdapter, generate, loadIcon, markup, previews, recolor } from "./engine.js";
+import { createBrowserAdapter, generate, loadIcon, markup, previews, recolor, sanitizeSvg } from "./engine.js";
 import { iconColorApplies, toFaviconSettings } from "./settings.js";
 
 const MIME = { svg: "image/svg+xml", png: "image/png" };
@@ -162,8 +162,14 @@ function init(form) {
 		if (file.size > state.maxSourceBytes) return setStatus("error", msg.too_large);
 		const revision = bump(slot);
 		let chosen;
+		let upload = file;
 		try {
-			const bytes = new Uint8Array(await file.arrayBuffer());
+			let bytes = new Uint8Array(await file.arrayBuffer());
+			if (type === "svg") {
+				// Clean before anything else touches it: exactly this text is previewed, generated from and uploaded.
+				bytes = new TextEncoder().encode(sanitizeSvg(new TextDecoder().decode(bytes)));
+				upload = new File([bytes], file.name, { type: MIME.svg });
+			}
 			let binary = "";
 			for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
 			const dataUrl = `data:${MIME[type]};base64,${btoa(binary)}`;
@@ -173,7 +179,7 @@ function init(form) {
 		}
 		if (revisions.get(slot) !== revision) return;
 		slots.set(slot, chosen);
-		uploads.set(slot, file);
+		uploads.set(slot, upload);
 		removed.delete(slot);
 		setStatus("info", "");
 		schedule();

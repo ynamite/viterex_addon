@@ -63,7 +63,35 @@ export function createBrowserAdapter() {
 	};
 }
 
-/** Source icon (data URL, SVG or bitmap) → svg.js document the engine works on. */
+const SVG_NAMESPACE = "http://www.w3.org/2000/svg";
+
+/**
+ * SVG text with everything removed that could run script: script and foreignObject elements, elements outside the
+ * SVG namespace, on* attributes, javascript: links; DOCTYPE and processing instructions are dropped by serializing
+ * the root only. Must run before the engine sees the text: its stringToSvg() parses with innerHTML inside the
+ * backend document, where an <img onerror> would fire. DOMParser in XML mode runs nothing and loads nothing.
+ */
+export function sanitizeSvg(text) {
+	const parsed = new DOMParser().parseFromString(text, "image/svg+xml");
+	const root = parsed.documentElement;
+	if (root.namespaceURI !== SVG_NAMESPACE || root.localName !== "svg" || parsed.querySelector("parsererror")) {
+		throw new Error("Not an SVG image");
+	}
+	for (const element of [root, ...root.querySelectorAll("*")]) {
+		if (element !== root && (element.namespaceURI !== SVG_NAMESPACE || /^(script|foreignobject)$/i.test(element.localName))) {
+			element.remove();
+			continue;
+		}
+		for (const attribute of [...element.attributes]) {
+			const name = attribute.localName.toLowerCase();
+			const scriptLink = name === "href" && /^javascript:/i.test(attribute.value.replace(/[\s\u0000-\u001f]/g, ""));
+			if (name.startsWith("on") || scriptLink) element.removeAttributeNode(attribute);
+		}
+	}
+	return new XMLSerializer().serializeToString(root);
+}
+
+/** Source icon (data URL, SVG or bitmap) → svg.js document the engine works on. SVG is sanitized first. */
 export async function loadIcon(dataUrl, adapter) {
 	if (dataUrl.startsWith("data:image/svg+xml")) {
 		const comma = dataUrl.indexOf(",");
@@ -71,7 +99,7 @@ export async function loadIcon(dataUrl, adapter) {
 		const svg = dataUrl.slice(0, comma).includes(";base64")
 			? new TextDecoder().decode(Uint8Array.from(atob(data), (char) => char.charCodeAt(0)))
 			: decodeURIComponent(data);
-		return stringToSvg(svg, adapter);
+		return stringToSvg(sanitizeSvg(svg), adapter);
 	}
 	return dataUrlToSvg(dataUrl, adapter);
 }
