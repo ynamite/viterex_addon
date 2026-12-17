@@ -461,7 +461,7 @@ ViteRex injiziert kein HTML. Eine Zeile im `<head>` deines Templates genügt (di
 <?= Ynamite\ViteRex\Favicon::metaTags() ?>
 ```
 
-`Favicon::metaTags()` gibt alle Favicon-Tags aus: die Icon- und Manifest-Links für jene erzeugten Dateien, die im Webroot liegen, dazu `theme-color` (nur wenn gesetzt) und `apple-mobile-web-app-title`. Alle Werte sind für HTML escaped, die Pfade folgen dem Webroot der Installation. Der App-Titel fällt auf den Kurznamen und dann auf den REDAXO-Servernamen zurück. Stehen in deinem Template noch handgeschriebene Favicon-`<link>`-Tags, entferne sie, sonst sind sie doppelt.
+`Favicon::metaTags()` gibt alle Favicon-Tags aus: die Icon- und Manifest-Links für jene erzeugten Dateien, die im Webroot liegen, dazu `theme-color` (nur wenn gesetzt) und `apple-mobile-web-app-title`. Jeder Link trägt `?v=<Änderungszeit>`, damit dein Browser neu erzeugte Icons abruft. Alle Werte sind für HTML escaped, die Pfade folgen dem Webroot der Installation. Der App-Titel fällt auf den Kurznamen und dann auf den REDAXO-Servernamen zurück. Stehen in deinem Template noch handgeschriebene Favicon-`<link>`-Tags, entferne sie, sonst sind sie doppelt.
 
 Dein Projekt braucht dafür keine zusätzlichen npm-Pakete: Die Engine ist im Addon gebündelt und läuft im Browser.
 

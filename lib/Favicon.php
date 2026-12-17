@@ -28,24 +28,30 @@ final class Favicon
      */
     public static function metaTags(): string
     {
+        $files = [];
+        foreach (array_keys(self::LINKS) as $file) {
+            if (is_file(rex_path::frontend($file))) {
+                $files[$file] = filemtime(rex_path::frontend($file));
+            }
+        }
         return self::buildMetaTags(
             Config::get('favicon_theme_color'),
             self::appTitle(Config::get('favicon_app_title'), Config::get('favicon_short_name'), (string) rex::getServerName()),
-            array_filter(array_keys(self::LINKS), static fn(string $file): bool => is_file(rex_path::frontend($file))),
+            $files,
             rex_url::frontend(),
         );
     }
 
     /**
-     * @param list<string>|array<int,string> $files generated files to link (names from LINKS)
+     * @param array<string,int|string> $files generated file names (from LINKS) mapped to versions
      * @param string $base URL of the webroot, with trailing slash
      */
     public static function buildMetaTags(string $themeColor, string $appTitle, array $files = [], string $base = '/'): string
     {
         $tags = [];
         foreach (self::LINKS as $file => $tag) {
-            if (in_array($file, $files, true)) {
-                $tags[] = sprintf($tag, rex_escape($base . $file));
+            if (array_key_exists($file, $files)) {
+                $tags[] = sprintf($tag, rex_escape($base . $file . '?v=' . $files[$file]));
             }
         }
         if ($themeColor !== '') {

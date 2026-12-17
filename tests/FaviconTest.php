@@ -66,14 +66,22 @@ namespace Ynamite\ViteRex\Tests {
         public function testBuildMetaTagsLinksOnlyTheGeneratedFilesThatExist(): void
         {
             $this->assertSame(
-                '<link rel="icon" type="image/svg+xml" href="/sub/favicon.svg" />' . "\n"
-                . '<link rel="shortcut icon" href="/sub/favicon.ico" />' . "\n"
-                . '<link rel="manifest" href="/sub/site.webmanifest" />' . "\n"
+                '<link rel="icon" type="image/svg+xml" href="/sub/favicon.svg?v=1700000000" />' . "\n"
+                . '<link rel="shortcut icon" href="/sub/favicon.ico?v=1700000001" />' . "\n"
+                . '<link rel="manifest" href="/sub/site.webmanifest?v=5" />' . "\n"
                 . '<meta name="theme-color" content="#0059a1" />' . "\n"
                 . '<meta name="apple-mobile-web-app-title" content="My App" />',
-                Favicon::buildMetaTags('#0059a1', 'My App', ['site.webmanifest', 'favicon.ico', 'favicon.svg', 'index.php'], '/sub/'),
+                Favicon::buildMetaTags('#0059a1', 'My App', ['favicon.svg' => 1700000000, 'favicon.ico' => 1700000001, 'site.webmanifest' => 5, 'index.php' => 1], '/sub/'),
             );
             $this->assertStringNotContainsString('<link', Favicon::buildMetaTags('', 'x'));
+        }
+
+        public function testBuildMetaTagsEscapesStringVersionsInLinks(): void
+        {
+            $this->assertStringContainsString(
+                'href="/favicon.svg?v=release&amp;&quot;1"',
+                Favicon::buildMetaTags('', '', ['favicon.svg' => 'release&"1']),
+            );
         }
     }
 }
