@@ -83,14 +83,20 @@ export async function generate(master, settings, adapter) {
 }
 
 export function recolor(icon, hex, adapter) {
-	const width = icon.width();
-	const height = icon.height();
+	// Raw width/height may be "512px", "100%" or missing: use numbers, else the viewBox.
+	const box = icon.viewbox();
+	const size = (value, fallback) => {
+		const number = String(value).endsWith("%") ? Number.NaN : Number.parseFloat(value);
+		return Number.isFinite(number) && number > 0 ? number : fallback;
+	};
+	const width = size(icon.attr("width"), box.width);
+	const height = size(icon.attr("height"), box.height);
 	const colored = adapter.createSvg().size(width, height).viewbox(0, 0, width, height);
 	// Color the rendered alpha to preserve masks/clip paths and override all source paints.
 	const filter = colored.defs().element("filter").attr({ filterUnits: "userSpaceOnUse", x: 0, y: 0, width, height });
 	filter.element("feFlood").attr("flood-color", hex);
 	filter.element("feComposite").attr({ in2: "SourceGraphic", operator: "in" });
-	colored.group().add(icon.clone()).css("filter", `url(#${filter.id()})`);
+	colored.group().add(icon.clone(true, false).size(width, height)).css("filter", `url(#${filter.id()})`);
 	return colored;
 }
 
