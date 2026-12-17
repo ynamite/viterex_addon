@@ -60,6 +60,66 @@ final class FaviconValidatorTest extends TestCase
         $this->assertSame('unsafe', FaviconValidator::generatedError('favicon.svg', '<svg xmlns="http://www.w3.org/2000/svg" onload="x()"/>'));
     }
 
+    public function testSvgWithDoctypeOrEntitiesIsUnsafeAsGeneratedFile(): void
+    {
+        $entity = '<!DOCTYPE svg [<!ENTITY x "<script>alert(1)</script>">]><svg xmlns="http://www.w3.org/2000/svg">&x;</svg>';
+        $this->assertSame('unsafe', FaviconValidator::generatedError('favicon.svg', $entity));
+        $this->assertSame('unsafe', FaviconValidator::svgError($entity));
+        $this->assertSame('unsafe', FaviconValidator::svgError('<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd"><svg xmlns="http://www.w3.org/2000/svg"/>'));
+        $this->assertNull(FaviconValidator::svgError('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 3"><path d="M0 0"/></svg>'));
+    }
+
+    public function testSourceTypeAcceptsSvgThatStillNeedsCleaning(): void
+    {
+        $this->assertSame('svg', FaviconValidator::sourceType('<svg xmlns="http://www.w3.org/2000/svg" onload="x()"><script>alert(1)</script></svg>'));
+        $this->assertSame('svg', FaviconValidator::sourceType('<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd"><svg xmlns="http://www.w3.org/2000/svg"/>'));
+    }
+
+    public function testNamespaceInvalidXmlIsNotSvg(): void
+    {
+        $bad = '<svg xmlns="http://www.w3.org/2000/svg"><x:g/></svg>';
+        $this->assertNull(FaviconValidator::sourceType($bad));
+        $this->assertSame('type', FaviconValidator::svgError($bad));
+        $this->assertSame('type', FaviconValidator::generatedError('favicon.svg', $bad));
+    }
+
+    public function testDuplicateExpandedAttributeNamesAreNotSvg(): void
+    {
+        $bad = '<svg xmlns="http://www.w3.org/2000/svg" xmlns:a="urn:x" xmlns:b="urn:x" a:id="1" b:id="2"/>';
+        $this->assertNull(FaviconValidator::sourceType($bad));
+        $this->assertSame('type', FaviconValidator::svgError($bad));
+        $this->assertSame('type', FaviconValidator::generatedError('favicon.svg', $bad));
+    }
+
+    public function testSvgErrorChecksTypeBeforeSafety(): void
+    {
+        foreach (['', '<svg>', '<html/>', '<!DOCTYPE html><html><script/></html>', '<svg xmlns:x="urn:x" x:g="1" x:g="2"><script/></svg>'] as $bad) {
+            $this->assertSame('type', FaviconValidator::svgError($bad));
+        }
+        $this->assertSame('empty', FaviconValidator::generatedError('favicon.svg', ''));
+        $this->assertSame('name', FaviconValidator::generatedError('unknown.svg', ''));
+        $this->assertSame('unsafe', FaviconValidator::svgError('<svg><SCRIPT/></svg>'));
+        $this->assertSame('unsafe', FaviconValidator::svgError('<svg OnLoad="x()"/>'));
+    }
+
+    public function testSvgParsingRestoresLibxmlErrorModeAndClearsErrors(): void
+    {
+        $previous = libxml_use_internal_errors();
+        try {
+            foreach ([false, true] as $internal) {
+                libxml_use_internal_errors($internal);
+                $this->assertSame('type', FaviconValidator::svgError('<svg><x:g/></svg>'));
+                $this->assertSame($internal, libxml_use_internal_errors());
+                $this->assertSame([], libxml_get_errors());
+                $this->assertNull(FaviconValidator::svgError('<svg/>'));
+                $this->assertSame($internal, libxml_use_internal_errors());
+            }
+        } finally {
+            libxml_clear_errors();
+            libxml_use_internal_errors($previous);
+        }
+    }
+
     public function testSpecificDarkIconNeedsDarkSource(): void
     {
         $values = FaviconValidator::settings(['favicon_dark_icon' => 'specific'])['values'];

@@ -67,8 +67,16 @@ final class FaviconValidator
         if (str_starts_with($bytes, "\x89PNG\r\n\x1a\n")) {
             return 'png';
         }
+        return self::parseSvg($bytes) !== null ? 'svg' : null;
+    }
+
+    public static function svgError(string $bytes): ?string
+    {
         $svg = self::parseSvg($bytes);
-        return $svg !== null && !self::unsafeSvg($svg) ? 'svg' : null;
+        if ($svg === null) {
+            return 'type';
+        }
+        return self::unsafeSvg($svg) ? 'unsafe' : null;
     }
 
     public static function generatedError(string $name, string $bytes): ?string
@@ -80,11 +88,7 @@ final class FaviconValidator
             return 'empty';
         }
         if ($name === 'favicon.svg') {
-            $svg = self::parseSvg($bytes);
-            if ($svg === null) {
-                return 'type';
-            }
-            return self::unsafeSvg($svg) ? 'unsafe' : null;
+            return self::svgError($bytes);
         }
         if ($name === 'site.webmanifest') {
             $manifest = json_decode($bytes, true);
@@ -118,11 +122,17 @@ final class FaviconValidator
         }
         $previous = libxml_use_internal_errors(true);
         try {
+            libxml_clear_errors();
             $document = new DOMDocument();
             $document->resolveExternals = false;
             $document->substituteEntities = false;
             if (!$document->loadXML($bytes, LIBXML_NONET) || $document->documentElement?->localName !== 'svg') {
                 return null;
+            }
+            foreach (libxml_get_errors() as $error) {
+                if ($error->level >= LIBXML_ERR_ERROR) {
+                    return null;
+                }
             }
             return $document;
         } finally {
@@ -133,6 +143,9 @@ final class FaviconValidator
 
     private static function unsafeSvg(DOMDocument $document): bool
     {
+        if ($document->doctype !== null) {
+            return true;
+        }
         foreach ($document->getElementsByTagName('*') as $element) {
             if (strtolower($element->localName) === 'script') {
                 return true;
