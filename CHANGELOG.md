@@ -4,9 +4,9 @@
 
 ### Added
 
-- **Favicon editor** (ViteRex → Favicon), modelled on realfavicongenerator.net. Choose a source icon (SVG or PNG, up to
-  1 MB), adjust it per platform and watch the result in live previews: browser tab light and dark, Google result, iOS
-  home screen, Android home screen with the maskable safe zone. Each platform offers the transformations None,
+- **Favicon editor** (ViteRex → Favicon), modelled on realfavicongenerator.net. Choose a source icon or drag and drop it
+  onto the source bar (SVG or PNG, up to 1 MB), adjust it per platform and watch the result in live previews: browser
+  tab light and dark, Google result, iOS home screen, Android home screen with the maskable safe zone. Each platform offers the transformations None,
   Background (color, corner radius, image size), Brightness and Invert; desktop has a dark-mode icon (none, regular,
   specific), iOS and the web app manifest can use their own icon. An optional icon color recolors an SVG source in a
   single color while keeping transparency, masks and clip paths.
@@ -21,7 +21,7 @@
   scripts, foreignObject, HTML elements, event handlers and javascript: links. The server optimizes the stored source
   copy and refuses it if it is still unsafe.
 - **Settings backup** `favicon.json` beside the source icons, overwritten on every save. When it differs from the
-  settings in the database, the page offers **Load settings from file**.
+  settings in the database, the page offers **Load settings from file**. The backup is excluded from the Vite static copy.
 - **`Ynamite\ViteRex\Favicon::metaTags()`** emits escaped `theme-color` (when set) and `apple-mobile-web-app-title`
   tags. The app title falls back to the short name, then to the REDAXO server name. Templates keep their static favicon
   `<link>` tags; the page shows the markup to copy.
@@ -33,6 +33,8 @@
 ### Fixed
 
 - **Security: media pool SVG uploads** that remain unsafe after cleaning are replaced with an empty SVG and logged as a warning with the filename.
+- **Favicon editor:** saving waits for icons to finish loading, recovered previews clear their error message, and
+  keyboard focus returns after saving.
 
 ### Notes
 

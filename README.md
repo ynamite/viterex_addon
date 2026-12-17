@@ -415,12 +415,12 @@ Unter **ViteRex → Favicon** erzeugst du alle Favicons deiner Website direkt im
 
 So gehst du vor:
 
-1. **Bild wählen.** Ein SVG (empfohlen) oder ein PNG mit mindestens 512 px, höchstens 1 MB.
+1. **Bild wählen oder auf die Quellleiste ziehen.** Ein SVG (empfohlen) oder ein PNG mit mindestens 512 px, höchstens 1 MB.
 2. **Pro Plattform anpassen.** Jeder Abschnitt zeigt links die Einstellungen und rechts eine Live-Vorschau, die sich bei jeder Änderung sofort aktualisiert:
    - **Desktop-Browser & Google**: Browser-Tab hell und dunkel, Google-Suchergebnis. Mit eigenem Schalter für das Dark-Mode-Icon (keines, normales Icon mit eigener Transformation, eigenes Icon).
    - **iOS-Homescreen**: Apple Touch Icon mit App-Titel.
    - **Android & Web-App-Manifest**: App-Name, Kurzname, Theme-Farbe, Splash-Hintergrund und das maskierbare Icon mit Sicherheitszone.
-3. **Speichern & erzeugen.** Die Dateien liegen sofort im Webroot.
+3. **Speichern & erzeugen.** Sobald alle Icons geladen sind, kannst du speichern. Die Dateien liegen sofort im Webroot; danach kehrt der Tastaturfokus zum vorherigen Formularelement zurück.
 
 Jede Plattform bietet die Transformationen Keine, Hintergrund (Farbe, Eckenradius, Bildgrösse), Helligkeit und Invertieren. Für iOS und das Manifest kannst du zusätzlich ein eigenes Icon wählen. Die **Icon-Farbe** färbt ein SVG-Quell-Icon einfarbig ein; Transparenz, Masken und Clip-Pfade bleiben erhalten. Bei einem PNG ist sie deaktiviert.
 
@@ -439,7 +439,11 @@ Mit einem eigenen Dark-Mode-Icon führt die Engine beide Icons in einer `favicon
 
 Bestehende Favicon-Dateien im Webroot werden ohne Rückfrage überschrieben. Committe die erzeugten Dateien, die Quell-Icons und `favicon.json` wie jede andere Projektdatei.
 
+Die Vite-Kopierfunktion nimmt `favicon.json` nicht in den öffentlichen Build auf.
+
 Ein Quell-Icon, das schon im Ordner liegt, übernimmt der Editor automatisch – du kannst die Datei also auch von Hand ablegen. Ist der Ordner nicht beschreibbar (typisch auf einem Live-Server ohne Quellbaum), landen Quell-Icons und Sicherung in `<addon-data>/viterex_addon/favicon/`. SVG-Quellen werden schon beim Auswählen der Datei im Browser bereinigt, bevor sie in Vorschau, Erzeugung und Upload gelangen: `<script>`, `foreignObject`, Elemente ausserhalb des SVG-Namensraums, `on*`-Handler und `javascript:`-Links werden entfernt. Beim Speichern optimiert der Server die Quellkopie und prüft sie erneut; bleibt sie unsicher, wird sie abgelehnt.
+
+Der [Mediapool-Upload-Hook](#svg-optimierung) ersetzt SVGs, die nach der Bereinigung unsicher bleiben, durch ein leeres SVG und protokolliert eine Warnung mit Dateiname.
 
 ### Mehrere Umgebungen
 
