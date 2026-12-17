@@ -75,7 +75,7 @@ viterex_field_favicon_selection_invalid = Please select a valid option.
 viterex_favicon_error_no_source = Upload a favicon source icon first.
 viterex_favicon_error_dark_source = Upload a specific source icon for dark mode.
 viterex_favicon_error_setting = Please check your setting for {0}.
-viterex_favicon_error_source_type = Your source icon must be a valid PNG or safe SVG file of at most 1 MiB and must support optimisation.
+viterex_favicon_error_source_type = Your source icon must be a PNG or an SVG without scripts, of at most 1 MB.
 viterex_favicon_error_generated = Upload all seven generated favicon files with valid names and contents.
 viterex_favicon_error_not_writable = You cannot save files here: {0}
 

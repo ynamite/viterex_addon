@@ -95,4 +95,35 @@ final class FaviconStoreTest extends TestCase
         $this->assertTrue(FaviconStore::writeBackup($b, ['favicon_name' => 'VT', 'favicon_desktop_type' => 'none']));
         $this->assertSame(['favicon_desktop_type' => 'none', 'favicon_name' => 'VT'], FaviconStore::readBackup([$a, $b]));
     }
+
+    public function testShadowedByReportsUnremovableCopyInAnotherDir(): void
+    {
+        [$a, $b] = $this->dirs();
+        file_put_contents($a . 'favicon.svg', '<svg/>');
+        $this->assertNull(FaviconStore::shadowedBy([$a, $b], $b, 'favicon'));
+        chmod($a, 0o555);
+        $this->assertSame($a . 'favicon.svg', FaviconStore::shadowedBy([$a, $b], $b, 'favicon'));
+        $this->assertNull(FaviconStore::shadowedBy([$a, $b], $b, 'favicon-dark'));
+        $this->assertNull(FaviconStore::shadowedBy([$a, $b], $a, 'favicon'));
+        chmod($a, 0o755);
+    }
+
+    public function testWriteReplacesAtomicallyAndLeavesNoTempFile(): void
+    {
+        [$a] = $this->dirs();
+        file_put_contents($a . 'favicon.ico', 'old');
+        $this->assertTrue(FaviconStore::write($a . 'favicon.ico', 'new-bytes'));
+        $this->assertSame('new-bytes', file_get_contents($a . 'favicon.ico'));
+        $this->assertSame(['favicon.ico'], array_values(array_diff(scandir($a), ['.', '..'])));
+    }
+
+    public function testWriteFailsWithoutTouchingTheExistingFile(): void
+    {
+        [$a] = $this->dirs();
+        file_put_contents($a . 'favicon.ico', 'old');
+        chmod($a, 0o555);
+        $this->assertFalse(FaviconStore::write($a . 'favicon.ico', 'new-bytes'));
+        chmod($a, 0o755);
+        $this->assertSame('old', file_get_contents($a . 'favicon.ico'));
+    }
 }

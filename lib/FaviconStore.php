@@ -28,9 +28,33 @@ final class FaviconStore
         return null;
     }
 
+    public static function shadowedBy(array $dirs, string $dir, string $slot): ?string
+    {
+        clearstatcache();
+        foreach ($dirs as $other) {
+            if ($other !== $dir && !is_writable($other)) {
+                $path = self::find([$other], $slot);
+                if ($path !== null) {
+                    return $path;
+                }
+            }
+        }
+        return null;
+    }
+
+    public static function write(string $path, string $bytes): bool
+    {
+        $tmp = $path . '.' . bin2hex(random_bytes(4)) . '.tmp';
+        if (@file_put_contents($tmp, $bytes) === strlen($bytes) && @rename($tmp, $path)) {
+            return true;
+        }
+        @unlink($tmp);
+        return false;
+    }
+
     public static function put(string $dir, string $slot, string $type, string $bytes): bool
     {
-        if (@file_put_contents($dir . $slot . '.' . $type, $bytes) !== strlen($bytes)) {
+        if (!self::write($dir . $slot . '.' . $type, $bytes)) {
             return false;
         }
         $other = $dir . $slot . '.' . ($type === 'svg' ? 'png' : 'svg');
@@ -65,7 +89,7 @@ final class FaviconStore
     {
         ksort($values);
         $json = json_encode($values, JSON_PRETTY_PRINT);
-        return $json !== false && @file_put_contents($dir . 'favicon.json', $json) === strlen($json);
+        return $json !== false && self::write($dir . 'favicon.json', $json);
     }
 
     public static function sourceDirs(): array
