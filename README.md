@@ -445,7 +445,7 @@ Die Vite-Kopierfunktion nimmt `favicon.json` nicht in den öffentlichen Build au
 
 Ein Quell-Icon, das schon im Ordner liegt, übernimmt der Editor automatisch – du kannst die Datei also auch von Hand ablegen. Ist der Ordner nicht beschreibbar (typisch auf einem Live-Server ohne Quellbaum), landen Quell-Icons und Sicherung in `<addon-data>/viterex_addon/favicon/`. SVG-Quellen werden schon beim Auswählen der Datei im Browser bereinigt, bevor sie in Vorschau, Erzeugung und Upload gelangen: `<script>`, `foreignObject`, Elemente ausserhalb des SVG-Namensraums, `on*`-Handler und `javascript:`-Links werden entfernt. Links zu externen Dateien innerhalb eines Quell-SVGs werden ebenfalls entfernt. Beim Speichern optimiert der Server die Quellkopie und prüft sie erneut; bleibt sie unsicher, wird sie abgelehnt.
 
-Der [Mediapool-Upload-Hook](#svg-optimierung) ersetzt SVGs, die nach der Bereinigung unsicher bleiben, durch ein leeres SVG und protokolliert eine Warnung mit Dateiname.
+Der [Mediapool-Upload-Hook](#svg-optimierung) ersetzt SVGs, die nicht wohlgeformt sind oder nach der Bereinigung unsicher bleiben, durch ein leeres SVG und protokolliert eine Warnung mit Dateiname.
 
 ### Mehrere Umgebungen
 
@@ -480,7 +480,7 @@ ViteRex optimiert SVGs automatisch — sowohl Source-Dateien im Build als auch M
 
 In **dev** ist der Mediapool-Upload-Hook ein No-op — kein SVGO-Shell-out bei jedem Test-Upload. Räume bei Bedarf mit dem Console-Command auf. `npm run build` fasst den Mediapool nicht an (sonst würden Dateien hinter REDAXOs Rücken geändert, `rex_media` behielte alte Grösse/Datum).
 
-**Sicherheits-Effekt fürs Mediapool**: `<script>`-Tags und `on*`-Event-Handler werden bei jedem Prod/Staging-Upload entfernt — schliesst eine standardmässig vorhandene XSS-Lücke beim Hochladen von SVGs in Redaxo.
+**Sicherheits-Effekt fürs Mediapool**: `<script>`-Tags und `on*`-Event-Handler werden bei jedem Prod/Staging-Upload entfernt — schliesst eine standardmässig vorhandene XSS-Lücke beim Hochladen von SVGs in Redaxo. Geprüft wird jede Datei mit SVG-Typ oder der Endung `.svg`. Grenzen: Ist die SVG-Optimierung in den Einstellungen ausgeschaltet oder läuft die Installation als bestätigtes Dev-System, wird beim Upload nichts geprüft. Dateien mit einer anderen Kodierung als UTF-8, UTF-16, ISO-8859-1 oder US-ASCII sowie SVGs mit mehr als 255 Verschachtelungsebenen gelten als nicht lesbar und werden geleert.
 
 **Cache**: Beide Pfade (Vite-Build + Console-Command) teilen sich `<cache_dir>/svg-optimized.json`. SHA1 der optimierten Bytes pro Datei; bereits optimale Files werden in Folge-Runs übersprungen. `bin/console viterex:optimize-svgs --force` ignoriert den Cache.
 

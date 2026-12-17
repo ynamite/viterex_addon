@@ -84,6 +84,13 @@ namespace Ynamite\ViteRex\Tests {
             );
         }
 
+
+        public function testBaseUrlDoesNotDependOnTheDirectorySeparator(): void
+        {
+            $this->assertSame('/', Favicon::baseUrl('./', '\\index.php'));
+            $this->assertSame('/sub/', Favicon::baseUrl('../', '\\sub\\redaxo\\index.php'));
+            $this->assertSame('/', Favicon::baseUrl('./', ''));
+        }
         public function testBuildMetaTagsLinksOnlyTheGeneratedFilesThatExist(): void
         {
             $this->assertSame(

@@ -177,6 +177,11 @@ final class FaviconValidator
                     return null;
                 }
             }
+            // Only encodings every browser's XML parser reads the same way. libxml also decodes e.g. UTF-7,
+            // where browsers fall back to UTF-8 and then see markup that was hidden from this check.
+            if (!in_array(strtolower($document->xmlEncoding ?? 'utf-8'), ['utf-8', 'utf-16', 'iso-8859-1', 'us-ascii'], true)) {
+                return null;
+            }
             return $document;
         } finally {
             libxml_clear_errors();

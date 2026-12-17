@@ -66,6 +66,15 @@ REGEX;
         return strtr(substr_replace($svg, '', $match[0][1], strlen($match[0][0])), $entities);
     }
 
+    /**
+     * The file name counts as well as the detected type: an XML declaration followed by a long comment, or a
+     * prefixed root (`<x:svg>`), is typed `text/xml` by libmagic, but a `.svg` URL is still served as an SVG.
+     */
+    public static function isSvg(string $type, string $filename): bool
+    {
+        return $type === 'image/svg+xml' || strtolower(pathinfo($filename, PATHINFO_EXTENSION)) === 'svg';
+    }
+
     public static function neutralize(string $svg): string
     {
         return FaviconValidator::svgError($svg) !== null
@@ -87,14 +96,11 @@ REGEX;
             ) {
                 return;
             }
-            if ($ep->getParam('type') !== 'image/svg+xml') {
-                return;
-            }
             if (!Config::isEnabled('svg_optimize_enabled')) {
                 return;
             }
             $filename = (string) $ep->getParam('filename');
-            if ($filename === '') {
+            if ($filename === '' || !self::isSvg((string) $ep->getParam('type'), $filename)) {
                 return;
             }
             $path = rex_path::media($filename);

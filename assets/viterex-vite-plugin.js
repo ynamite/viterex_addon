@@ -84,7 +84,9 @@ export function resolveCopyTargets(structure, cwd = process.cwd()) {
 		const backup = path.resolve(cwd, sourceRel, "img/favicon.json");
 		return fs.readdirSync(sourceDir, { recursive: true }).some((file) => {
 			const source = path.resolve(sourceDir, file);
-			return source !== backup && fs.statSync(source).isFile();
+			// Dotfiles are not copied by the glob; a dangling symlink has no stat.
+			const hidden = String(file).split(path.sep).some((part) => part.startsWith("."));
+			return !hidden && source !== backup && fs.statSync(source, { throwIfNoEntry: false })?.isFile() === true;
 		});
 	}).map((dir) => ({
 		// `**/*`, not `*`: subfolders (`img/icons/…`) must ship too, or

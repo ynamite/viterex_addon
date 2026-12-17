@@ -37,7 +37,8 @@
 ### Fixed
 
 - **Security: media pool SVG uploads** that are not well-formed or remain unsafe after cleaning are replaced with an empty SVG
-  and logged as a warning with the filename. Classic Illustrator entity DOCTYPEs containing only plain strings are converted before cleaning.
+  and logged as a warning with the filename. The check now also covers files named `.svg` that the server types as
+  `text/xml`, and refuses encodings that browsers read differently from the server (for example UTF-7). Classic Illustrator entity DOCTYPEs containing only plain strings are converted before cleaning.
 
 ### Notes
 

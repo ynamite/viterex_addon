@@ -65,3 +65,19 @@ test("static copy drops empty targets without silencing missing or populated sou
 		await fs.rm(dir, { recursive: true, force: true });
 	}
 });
+
+test("a folder holding only the backup, dotfiles or a dangling link yields no copy target", async () => {
+	const dir = await fs.mkdtemp(path.join(os.tmpdir(), "viterex-copy-"));
+	try {
+		const img = path.join(dir, "src/assets/img");
+		await fs.mkdir(img, { recursive: true });
+		await fs.writeFile(path.join(img, "favicon.json"), "{}");
+		await fs.writeFile(path.join(img, ".DS_Store"), "x");
+		await fs.symlink(path.join(img, "gone.svg"), path.join(img, "link.svg"));
+		assert.deepEqual(resolveCopyTargets({ assets_sub_dir: "assets" }, dir), []);
+		await fs.writeFile(path.join(img, "logo.svg"), "<svg/>");
+		assert.equal(resolveCopyTargets({ assets_sub_dir: "assets" }, dir).length, 1);
+	} finally {
+		await fs.rm(dir, { recursive: true, force: true });
+	}
+});

@@ -18,10 +18,10 @@ final class Favicon
         if (str_starts_with($frontendUrl, '/') || str_contains($frontendUrl, '://')) {
             return rtrim($frontendUrl, '/') . '/';
         }
-        $parts = array_filter(
-            explode('/', dirname(str_replace('\\', '/', $scriptName))),
-            static fn (string $part): bool => $part !== '' && $part !== '.',
-        );
+        // Not dirname(): on Windows it returns "\\" for "/index.php".
+        $parts = explode('/', str_replace('\\', '/', $scriptName));
+        array_pop($parts);
+        $parts = array_filter($parts, static fn (string $part): bool => $part !== '' && $part !== '.');
         foreach (explode('/', $frontendUrl) as $part) {
             if ($part === '..') {
                 array_pop($parts);
@@ -57,7 +57,8 @@ final class Favicon
             Config::get('favicon_theme_color'),
             self::appTitle(Config::get('favicon_app_title'), Config::get('favicon_short_name'), (string) rex::getServerName()),
             $files,
-            self::baseUrl(rex_url::frontend(), (string) ($_SERVER['SCRIPT_NAME'] ?? '/index.php')),
+            // On the command line SCRIPT_NAME is a file system path, not a URL.
+            self::baseUrl(rex_url::frontend(), PHP_SAPI === 'cli' ? '/index.php' : (string) ($_SERVER['SCRIPT_NAME'] ?? '/index.php')),
         );
     }
 
