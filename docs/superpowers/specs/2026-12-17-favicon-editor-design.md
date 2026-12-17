@@ -192,7 +192,7 @@ The page and the endpoint are admin-only (as the current page is) and CSRF-prote
 - Generated files: accepted only under the seven fixed names; each must match its type (PNG and ICO signatures, `site.webmanifest` parses as JSON, `favicon.svg` is well-formed SVG without `<script>` or `on*` attributes). `favicon.svg` is **not** run through `PhpOptimizer`, because it carries the `<style>` with the dark-mode media query.
 - Nothing is written when any part fails validation.
 
-Before preview, generation and upload, `engine.js` sanitizes SVG text with `DOMParser` (removing scripts, `foreignObject`, non-SVG elements, `on*` attributes and `javascript:` links) before the engine's `innerHTML`-based `stringToSvg()` sees it; the server also refuses generated `favicon.svg` containing `foreignObject`, non-SVG elements or `javascript:` links.
+Before preview, generation and upload, `engine.js` sanitizes SVG text with `DOMParser` (removing scripts, `foreignObject`, non-SVG elements, `on*` attributes and `javascript:` links) before the engine's `innerHTML`-based `stringToSvg()` sees it; the server also refuses generated `favicon.svg` containing `foreignObject`, HTML elements or `javascript:` links (RDF metadata, which the engine itself writes, stays allowed).
 
 ## Removed
 

@@ -18,7 +18,7 @@
 - **Source icons live in the project**: `<assets_source_dir>/img/favicon.svg|png`, plus optional `favicon-dark.*`,
   `favicon-touch.*` and `favicon-manifest.*`. A file already there is picked up. When that folder is not writable the
   addon data folder is used. SVG sources are sanitized in the browser before preview, generation and upload, removing
-  scripts, foreignObject, non-SVG elements, event handlers and javascript: links. The server optimizes the stored source
+  scripts, foreignObject, HTML elements, event handlers and javascript: links. The server optimizes the stored source
   copy and refuses it if it is still unsafe.
 - **Settings backup** `favicon.json` beside the source icons, overwritten on every save. When it differs from the
   settings in the database, the page offers **Load settings from file**.

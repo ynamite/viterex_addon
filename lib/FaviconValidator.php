@@ -143,7 +143,8 @@ final class FaviconValidator
 
     private static function unsafeSvg(DOMDocument $document): bool
     {
-        if ($document->doctype !== null) {
+        // A root outside the SVG namespace is not an SVG image to a browser.
+        if ($document->doctype !== null || $document->documentElement?->namespaceURI !== 'http://www.w3.org/2000/svg') {
             return true;
         }
         $nodes = [$document];
@@ -157,7 +158,9 @@ final class FaviconValidator
             if ($node->nodeType !== XML_ELEMENT_NODE) {
                 continue;
             }
-            if ($node->namespaceURI !== 'http://www.w3.org/2000/svg'
+            // HTML elements are the active ones. Other namespaces stay allowed: the engine itself writes
+            // RDF/Dublin Core <metadata> into favicon.svg, and editors add their own (inkscape:, sodipodi:).
+            if ($node->namespaceURI === 'http://www.w3.org/1999/xhtml'
                 || in_array(strtolower($node->localName), ['script', 'foreignobject'], true)) {
                 return true;
             }

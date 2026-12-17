@@ -102,12 +102,23 @@ final class FaviconValidatorTest extends TestCase
         $this->assertNull(FaviconValidator::generatedError('favicon.svg', $ok));
     }
 
+    public function testEngineMetadataInAnotherNamespaceIsAccepted(): void
+    {
+        // What RealFaviconGenerator writes into every favicon.svg.
+        $generated = '<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="1000"><metadata>'
+            . '<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:dc="http://purl.org/dc/elements/1.1/">'
+            . '<rdf:Description><dc:creator>RealFaviconGenerator</dc:creator></rdf:Description></rdf:RDF></metadata>'
+            . '<g id="light-icon"><path d="M0 0"/></g></svg>';
+        $this->assertNull(FaviconValidator::generatedError('favicon.svg', $generated));
+        $this->assertSame('unsafe', FaviconValidator::svgError('<svg xmlns="http://www.w3.org/2000/svg"><metadata><h:script xmlns:h="http://www.w3.org/1999/xhtml">x()</h:script></metadata></svg>'));
+        $this->assertSame('unsafe', FaviconValidator::svgError('<svg xmlns="http://www.w3.org/2000/svg"><h:iframe xmlns:h="http://www.w3.org/1999/xhtml" src="x"/></svg>'));
+    }
+
     public function testSvgSafetyChecksRootNamespacesAndNestedProcessingInstructions(): void
     {
         foreach ([
             '<svg/>',
             '<svg xmlns="urn:other"/>',
-            '<svg xmlns="http://www.w3.org/2000/svg"><g xmlns=""/></svg>',
             '<svg xmlns="http://www.w3.org/2000/svg" href=" JaVa&#10;&#13;&#127;Script:alert(1)"/>',
             '<svg xmlns="http://www.w3.org/2000/svg"><g><?XML-STYLESHEET href="x.css"?></g></svg>',
             '<svg xmlns="http://www.w3.org/2000/svg"/><?xml-stylesheet href="x.css"?>',
