@@ -131,6 +131,61 @@ final class FaviconStoreTest extends TestCase
         $this->assertSame(['favicon_desktop_type' => 'none', 'favicon_name' => 'VT'], FaviconStore::readBackup([$a, $b]));
     }
 
+    public function testBackupPrefersNewestCopyRegardlessOfDirectoryOrder(): void
+    {
+        [$a, $b] = $this->dirs();
+        FaviconStore::writeBackup($a, ['favicon_name' => 'old']);
+        FaviconStore::writeBackup($b, ['favicon_name' => 'new']);
+        touch($a . 'favicon.json', 1700000000);
+        touch($b . 'favicon.json', 1700000010);
+
+        $this->assertSame(['favicon_name' => 'new'], FaviconStore::readBackup([$a, $b]));
+        $this->assertSame(['favicon_name' => 'new'], FaviconStore::readBackup([$b, $a]));
+    }
+
+    public function testBackupPrefersEarlierDirectoryWhenModificationTimesTie(): void
+    {
+        [$a, $b] = $this->dirs();
+        FaviconStore::writeBackup($a, ['favicon_name' => 'first']);
+        FaviconStore::writeBackup($b, ['favicon_name' => 'second']);
+        touch($a . 'favicon.json', 1700000000);
+        touch($b . 'favicon.json', 1700000000);
+
+        $this->assertSame(['favicon_name' => 'first'], FaviconStore::readBackup([$a, $b]));
+        $this->assertSame(['favicon_name' => 'second'], FaviconStore::readBackup([$b, $a]));
+    }
+
+    public function testBackupSkipsInvalidCopiesEvenWhenNewer(): void
+    {
+        [$a, $b] = $this->dirs();
+        FaviconStore::writeBackup($b, ['favicon_name' => 'valid']);
+        touch($b . 'favicon.json', 1700000000);
+
+        foreach (['{invalid', 'null', '"text"'] as $json) {
+            file_put_contents($a . 'favicon.json', $json);
+            touch($a . 'favicon.json', 1700000010);
+            $this->assertSame(['favicon_name' => 'valid'], FaviconStore::readBackup([$a, $b]));
+            $this->assertSame(['favicon_name' => 'valid'], FaviconStore::readBackup([$b, $a]));
+            $this->assertNull(FaviconStore::readBackup([$a]));
+        }
+    }
+
+    public function testBackupSkipsUnreadableCopiesEvenWhenNewer(): void
+    {
+        if (function_exists('posix_geteuid') && posix_geteuid() === 0) {
+            $this->markTestSkipped('Root can read files without read permissions.');
+        }
+        [$a, $b] = $this->dirs();
+        FaviconStore::writeBackup($a, ['favicon_name' => 'unreadable']);
+        FaviconStore::writeBackup($b, ['favicon_name' => 'valid']);
+        touch($a . 'favicon.json', 1700000010);
+        touch($b . 'favicon.json', 1700000000);
+        chmod($a . 'favicon.json', 0o000);
+
+        $this->assertSame(['favicon_name' => 'valid'], FaviconStore::readBackup([$a, $b]));
+        $this->assertNull(FaviconStore::readBackup([$a]));
+    }
+
     public function testBackupKeepsUnicodeAndSlashesReadable(): void
     {
         [$a] = $this->dirs();

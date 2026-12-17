@@ -449,7 +449,7 @@ Der [Mediapool-Upload-Hook](#svg-optimierung) ersetzt SVGs, die nach der Bereini
 
 ### Mehrere Umgebungen
 
-Die Einstellungen liegen in der Datenbank, Quell-Icon und Dateien im Projekt. Weichen die Datenbank-Einstellungen von `favicon.json` ab (zum Beispiel nach einem Deploy auf Staging), zeigt die Seite einen Hinweis mit **Einstellungen aus Datei laden**. Das füllt nur das Formular; gespeichert wird erst mit **Speichern & erzeugen**.
+Die Einstellungen liegen in der Datenbank, Quell-Icon und Dateien im Projekt. Für den Vergleich mit den Datenbank-Einstellungen liest die Seite die neueste lesbare, gültige `favicon.json` aus Quellordner und Fallback (bei gleichem Änderungsdatum hat der Quellordner Vorrang) und zeigt bei Abweichungen einen Hinweis mit **Einstellungen aus Datei laden**. Das füllt nur das Formular; gespeichert wird erst mit **Speichern & erzeugen**.
 
 Auf einem per ydeploy deployten Staging- oder Produktivsystem warnt die Seite: Was du dort erzeugst, ersetzt der nächste Deploy, sofern du es nicht ins Projekt committest.
 

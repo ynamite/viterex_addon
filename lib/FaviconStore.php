@@ -95,14 +95,21 @@ final class FaviconStore
 
     public static function readBackup(array $dirs): ?array
     {
+        $backup = null;
+        $newest = null;
         foreach ($dirs as $dir) {
-            if (is_file($dir . 'favicon.json')) {
-                $json = @file_get_contents($dir . 'favicon.json');
+            $path = $dir . 'favicon.json';
+            if (is_file($path)) {
+                $modified = @filemtime($path);
+                $json = @file_get_contents($path);
                 $values = $json === false ? null : json_decode($json, true);
-                return is_array($values) ? $values : null;
+                if (is_array($values) && $modified !== false && ($newest === null || $modified > $newest)) {
+                    $backup = $values;
+                    $newest = $modified;
+                }
             }
         }
-        return null;
+        return $backup;
     }
 
     public static function writeBackup(string $dir, array $values): bool
