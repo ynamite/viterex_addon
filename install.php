@@ -25,12 +25,10 @@ Config::seedDefaults();
 
 // Push viterex_addon's own npm deps into the user's project package.json.
 // Additive + version-compare merge — won't downgrade or duplicate. Lets the
-// Vite plugin resolve SVGO and the favicon engine after `npm install`.
+// Vite plugin resolve SVGO after `npm install`.
 // Existing-install upgrade path; fresh installs get these via stubs/package.json.
 StubsInstaller::syncPackageDeps([
     'devDependencies' => [
-        '@realfavicongenerator/generate-favicon' => '^0.9.0',
-        '@realfavicongenerator/image-adapter-node' => '^0.9.0',
         'svgo' => '^4.0.0',
     ],
 ]);

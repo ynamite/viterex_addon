@@ -23,38 +23,18 @@ namespace Ynamite\ViteRex\Tests {
             $this->assertSame('', Config::defaultFor('favicon_fg_color'));
         }
 
-        public function testIconSettingsUseRfgDefaults(): void
+        public function testNewKeysHaveDefaults(): void
         {
-            $desktop = ['type' => 'none', 'backgroundColor' => '#ffffff', 'backgroundRadius' => 0.7, 'imageScale' => 0.7, 'brightness' => 1.0];
-            $touch = [...$desktop, 'backgroundRadius' => 0.0];
-            $this->assertSame([
-                'desktop' => ['regularIconTransformation' => $desktop, 'darkIconType' => 'none', 'darkIconTransformation' => $desktop],
-                'touch' => ['transformation' => $touch],
-                'webAppManifest' => ['transformation' => $touch],
-            ], Favicon::iconSettings([]));
-            $this->assertSame(Favicon::iconSettings([]), Favicon::iconSettings(array_combine(
-                Config::keys(), array_map(Config::defaultFor(...), Config::keys()),
-            )));
+            $this->assertSame('', Config::defaultFor('favicon_name'));
+            $this->assertSame('', Config::defaultFor('favicon_app_title'));
+            $this->assertSame('#ffffff', Config::defaultFor('favicon_manifest_bg_color'));
         }
 
-        public function testIconSettingsConvertPercentagesForEveryPlatform(): void
+        public function testAppTitleFallsBackToShortNameThenServerName(): void
         {
-            $cfg = ['favicon_dark_icon' => 'specific'];
-            foreach (['desktop', 'dark', 'touch', 'manifest'] as $group) {
-                $cfg += [
-                    "favicon_{$group}_type" => 'background', "favicon_{$group}_bg" => '#123abc',
-                    "favicon_{$group}_radius" => '25', "favicon_{$group}_scale" => '0',
-                    "favicon_{$group}_brightness" => '200',
-                ];
-            }
-            $settings = Favicon::iconSettings($cfg);
-            $expected = ['type' => 'background', 'backgroundColor' => '#123abc', 'backgroundRadius' => 0.25, 'imageScale' => 0.0, 'brightness' => 2.0];
-            $this->assertSame($expected, $settings['desktop']['regularIconTransformation']);
-            $this->assertSame($expected, $settings['desktop']['darkIconTransformation']);
-            $this->assertSame('specific', $settings['desktop']['darkIconType']);
-            $this->assertSame($expected, $settings['touch']['transformation']);
-            $this->assertSame($expected, $settings['webAppManifest']['transformation']);
-            $this->assertSame('#ffffff', Favicon::iconSettings(['favicon_touch_bg' => ''])['touch']['transformation']['backgroundColor']);
+            $this->assertSame('App', Favicon::appTitle('App', 'Short', 'Server'));
+            $this->assertSame('Short', Favicon::appTitle('', 'Short', 'Server'));
+            $this->assertSame('Server', Favicon::appTitle('', '', 'Server'));
         }
 
         public function testBuildMetaTagsIncludesThemeColorAndShortName(): void
