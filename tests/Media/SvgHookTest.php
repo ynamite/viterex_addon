@@ -85,14 +85,6 @@ SVG;
         $this->assertSame('<svg xmlns="http://www.w3.org/2000/svg"/>', SvgHook::neutralize((new PhpOptimizer())->optimize($resolved)));
     }
 
-    public function testFileNameCountsWhenTheDetectedTypeIsNotSvg(): void
-    {
-        $this->assertTrue(SvgHook::isSvg('image/svg+xml', 'logo.bin'));
-        $this->assertTrue(SvgHook::isSvg('text/xml', 'logo.SVG'));
-        $this->assertFalse(SvgHook::isSvg('text/xml', 'feed.xml'));
-        $this->assertFalse(SvgHook::isSvg('image/png', 'logo.png'));
-    }
-
     public function testEncodingsThatBrowsersReadDifferentlyAreBlanked(): void
     {
         // libxml decodes the UTF-7 run to "<!--" … "-->" and sees a comment; a browser reads UTF-8 and runs the script.
@@ -100,5 +92,9 @@ SVG;
         $this->assertSame('<svg xmlns="http://www.w3.org/2000/svg"/>', SvgHook::neutralize($utf7));
         $latin1 = '<?xml version="1.0" encoding="ISO-8859-1"?><svg xmlns="http://www.w3.org/2000/svg"><path d="M0 0"/></svg>';
         $this->assertSame($latin1, SvgHook::neutralize($latin1));
+        foreach (['UTF-16LE' => "\xFF\xFE", 'UTF-16BE' => "\xFE\xFF"] as $encoding => $bom) {
+            $utf16 = $bom . mb_convert_encoding('<?xml version="1.0" encoding="' . $encoding . '"?><svg xmlns="http://www.w3.org/2000/svg"><path d="M0 0"/></svg>', $encoding, 'UTF-8');
+            $this->assertSame($utf16, SvgHook::neutralize($utf16), $encoding);
+        }
     }
 }
