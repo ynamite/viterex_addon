@@ -72,6 +72,12 @@ viterex_field_favicon_background_notice = Applies only to the Background transfo
 viterex_field_favicon_brightness_notice = Applies only to the Brightness transformation. 100 % = unchanged.
 viterex_field_favicon_percent_invalid = Enter a number between 0 and {0}.
 viterex_field_favicon_selection_invalid = Please select a valid option.
+viterex_favicon_error_no_source = Upload a favicon source icon first.
+viterex_favicon_error_dark_source = Upload a specific source icon for dark mode.
+viterex_favicon_error_setting = Please check your setting for {0}.
+viterex_favicon_error_source_type = Your source icon must be a valid PNG or safe SVG file of at most 1 MiB and must support optimisation.
+viterex_favicon_error_generated = Upload all seven generated favicon files with valid names and contents.
+viterex_favicon_error_not_writable = You cannot save files here: {0}
 
 viterex_install_stubs_title = Project scaffolding
 viterex_install_stubs_intro = Copy the project-root files (package.json, vite.config.js, .env.example, dev tooling configs, default entry stubs) into your project. The vite.config.js import path is baked from the <em>Public directory</em> setting above.
