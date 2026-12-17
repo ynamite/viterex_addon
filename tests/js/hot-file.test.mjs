@@ -94,7 +94,7 @@ test("a second dev server of the same project exits and leaves the hot file alon
 	const code = await new Promise((resolve) => b.once("exit", resolve));
 	children.delete(b);
 	assert.equal(code, 1, "second server must exit");
-	assert.match(log, /already runs at http:\/\/127\.0\.0\.1:5391/);
+	assert.match(log, /(?:already runs at|Found another Vite dev process for this project at) http:\/\/127\.0\.0\.1:5391/);
 	assert.equal(read(hot), a.url, "second server must neither overwrite nor delete the live server's hot file");
 	assert.ok(await alive(a.url));
 	await stop(a);
