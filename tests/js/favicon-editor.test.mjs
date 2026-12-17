@@ -90,7 +90,7 @@ const png = { name: "chosen.png", type: "image/png", size: 1, arrayBuffer: async
 test("only the dark slot is isolated on startup and file choice; uploaded sources stay unprefixed", async () => {
 	const slots = ["favicon", "favicon-dark", "favicon-touch", "favicon-manifest"];
 	const e = editor(Object.fromEntries(slots.map((slot) => [slot, stored])));
-	assert.deepEqual(e.loads.map(({ prefix }) => prefix), [undefined, "dark", undefined, undefined]);
+	assert.deepEqual(e.loads.map(({ prefix }) => prefix), [undefined, "vrd", undefined, undefined]);
 	for (const load of e.loads) load.resolve({});
 	await e.flush();
 	const svg = '<svg xmlns="http://www.w3.org/2000/svg"><style>.cls-1{fill:red}</style><path id="x" class="cls-1"/></svg>';
@@ -100,7 +100,7 @@ test("only the dark slot is isolated on startup and file choice; uploaded source
 		e.emit("change", { target: { closest: () => input } });
 		await e.flush();
 		const load = e.loads.at(-1);
-		assert.equal(load.prefix, slot === "favicon-dark" ? "dark" : undefined);
+		assert.equal(load.prefix, slot === "favicon-dark" ? "vrd" : undefined);
 		assert.equal(Buffer.from(load.url.split(",")[1], "base64").toString(), svg);
 		load.resolve({});
 		await e.flush();

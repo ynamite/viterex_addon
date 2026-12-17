@@ -3,6 +3,8 @@ import "./editor.css";
 import { createBrowserAdapter, generate, loadIcon, previews, recolor, sanitizeSvg } from "./engine.js";
 import { iconColorApplies, toFaviconSettings } from "./settings.js";
 
+// Not "dark": the engine wraps the dark icon in <g id="dark-icon">, which an id "icon" would then duplicate.
+const DARK_PREFIX = "vrd";
 const MIME = { svg: "image/svg+xml", png: "image/png" };
 
 const form = document.getElementById("viterex-favicon");
@@ -185,7 +187,7 @@ function init(form) {
 			let binary = "";
 			for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
 			const dataUrl = `data:${MIME[type]};base64,${btoa(binary)}`;
-			const chosen = { type, name: file.name, dataUrl, icon: await loadIcon(dataUrl, adapter, slot === "favicon-dark" ? "dark" : undefined) };
+			const chosen = { type, name: file.name, dataUrl, icon: await loadIcon(dataUrl, adapter, slot === "favicon-dark" ? DARK_PREFIX : undefined) };
 			if (revisions.get(slot) !== revision) return;
 			slots.set(slot, chosen);
 			uploads.set(slot, upload);
@@ -326,7 +328,7 @@ function init(form) {
 		Object.entries(state.sources).map(async ([slot, source]) => {
 			const revision = revisions.get(slot);
 			try {
-				const icon = await loadIcon(source.dataUrl, adapter, slot === "favicon-dark" ? "dark" : undefined);
+				const icon = await loadIcon(source.dataUrl, adapter, slot === "favicon-dark" ? DARK_PREFIX : undefined);
 				if (revisions.get(slot) === revision) slots.set(slot, { ...source, icon });
 			} catch (error) {
 				console.error(`[viterex] ${source.name} could not be read`, error);

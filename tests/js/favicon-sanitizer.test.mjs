@@ -33,6 +33,24 @@ check("isolation rewrites padded href and xlink:href references", () => {
 	assert(doc.querySelector('use').getAttribute('href') === '#dark-mark');
 	assert(doc.querySelectorAll('use')[1].getAttributeNS('http://www.w3.org/1999/xlink', 'href') === '#dark-mark');
 });
+check("removes href-targeting animations in any attribute spelling", () => {
+	for (const name of ['attributename', 'ATTRIBUTENAME', 'attributeName']) {
+		assert(!sanitizeSvg(svg('<a href="#"><set ' + name + '="href" to="javascript:alert(1)"/><rect width="9" height="9"/></a>')).includes('javascript:'));
+	}
+});
+check("keeps data:image links only on image elements", () => {
+	const doc = parse(sanitizeSvg(svg('<a href="data:image/svg+xml,x"><image href="data:image/png;base64,AAAA"/><use href="data:image/svg+xml,x#a"/></a>')));
+	assert(!doc.querySelector('a').hasAttribute('href'));
+	assert(!doc.querySelector('use').hasAttribute('href'));
+	assert(doc.querySelector('image').getAttribute('href').startsWith('data:image/png'));
+});
+check("isolation prefixes every class and stays fast on nested url( input", () => {
+	const doc = parse(isolateSvg(svg('<style>.a{fill:red}</style><path class="a b"/>'), "p"));
+	assert(doc.querySelector('path').getAttribute('class') === 'p-a p-b');
+	const started = performance.now();
+	isolateSvg(svg('<path fill="' + 'url(#'.repeat(20000) + '"/>'), "p");
+	assert(performance.now() - started < 1000);
+});
 check("accepts 100 descendants and refuses 101", () => {
 	const nested = (count) => svg('<g>'.repeat(count) + '</g>'.repeat(count));
 	assert(parse(sanitizeSvg(nested(100))).querySelectorAll('g').length === 100);

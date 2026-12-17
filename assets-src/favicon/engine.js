@@ -72,8 +72,7 @@ export function isolateSvg(text, prefix) {
 	const elements = [root, ...root.querySelectorAll("*")];
 	const ids = new Map(elements.filter((element) => element.hasAttribute("id"))
 		.map((element) => [element.getAttribute("id"), `${prefix}-${element.getAttribute("id")}`]));
-	const classes = new Set();
-	const rewriteUrls = (value) => value.replace(/\burl\(\s*(["']?)#([^\s"')]+)\1\s*\)/gi,
+	const rewriteUrls = (value) => value.replace(/\burl\(\s*(["']?)#([^\s"'()]+)\1\s*\)/gi,
 		(match, quote, id) => ids.has(id) ? `url(${quote}#${ids.get(id)}${quote})` : match);
 	const unescape = (name) => name.replace(/\\([0-9a-f]{1,6}\s?|[^\r\n\f])/gi,
 		(_, escape) => /^[0-9a-f]/i.test(escape) ? String.fromCodePoint(parseInt(escape, 16) || 0xfffd) : escape);
@@ -84,7 +83,6 @@ export function isolateSvg(text, prefix) {
 					(match, marker, token) => {
 						if (!marker) return match;
 						const name = unescape(token);
-						if (marker === ".") classes.add(name);
 						const renamed = marker === "." ? `${prefix}-${name}` : ids.get(name);
 						return renamed === undefined ? match : marker + CSS.escape(renamed);
 					});
@@ -103,7 +101,7 @@ export function isolateSvg(text, prefix) {
 		if (element.hasAttribute("id")) element.setAttribute("id", ids.get(element.getAttribute("id")));
 		if (element.hasAttribute("class")) {
 			element.setAttribute("class", element.getAttribute("class").replace(/\S+/g,
-				(name) => classes.has(name) ? `${prefix}-${name}` : name));
+				(name) => `${prefix}-${name}`));
 		}
 		for (const attribute of element.attributes) {
 			const value = attribute.value.trim();
@@ -153,7 +151,9 @@ export function sanitizeSvg(text) {
 	}
 	for (const element of [root, ...root.querySelectorAll("*")]) {
 		const name = element.localName.toLowerCase();
-		const animatesLink = /^(set|animate)/.test(name) && /href$/i.test((element.getAttribute("attributeName") ?? "").trim());
+		// Any spelling counts: the engine's HTML parse turns `attributename` back into a live attributeName.
+		const animatesLink = /^(set|animate)/.test(name)
+			&& [...element.attributes].some((attribute) => attribute.localName.toLowerCase() === "attributename" && /href$/i.test(attribute.value.trim()));
 		if (element !== root && (element.namespaceURI !== SVG_NAMESPACE || name === "script" || name === "foreignobject" || animatesLink)) {
 			element.remove();
 			continue;
@@ -161,7 +161,9 @@ export function sanitizeSvg(text) {
 		for (const attribute of [...element.attributes]) {
 			const attributeName = attribute.localName.toLowerCase();
 			const value = attribute.value.trim();
-			const externalLink = (attributeName === "href" || attributeName === "src") && !value.startsWith("#") && !/^data:image\//i.test(value);
+			// Embedded images only on image elements: a data: document behind <a> or <use> is a page, not a picture.
+			const embeddedImage = /^(fe)?image$/.test(name) && /^data:image\//i.test(value);
+			const externalLink = (attributeName === "href" || attributeName === "src") && !value.startsWith("#") && !embeddedImage;
 			if (attributeName.startsWith("on") || externalLink || /[<>]/.test(attribute.value)) element.removeAttributeNode(attribute);
 		}
 	}

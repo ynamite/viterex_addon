@@ -426,7 +426,7 @@ Jede Plattform bietet die Transformationen Keine, Hintergrund (Farbe, Eckenradiu
 
 Die Vorschau ist exakt: Sie wird im Browser von derselben Engine und mit denselben Einstellungen gezeichnet, die beim Speichern die Dateien erzeugen.
 
-Mit einem eigenen Dark-Mode-Icon führt die Engine beide Icons in einer `favicon.svg` zusammen. Beim Laden erhalten die IDs und die im SVG-eigenen `<style>` definierten Klassen des dunklen Icons das Präfix `dark-`; Selektoren und Referenzen werden angepasst. So bleiben die beiden Icons isoliert. Die gespeicherte Quelldatei bleibt ohne Präfix.
+Mit einem eigenen Dark-Mode-Icon führt die Engine beide Icons in einer `favicon.svg` zusammen. Beim Laden erhalten alle IDs und Klassen des dunklen Icons ein Präfix; Klassen- und ID-Selektoren sowie Referenzen werden angepasst. So kommen sich die beiden Icons nicht in die Quere. Die gespeicherte Quelldatei bleibt ohne Präfix. Nicht getrennt werden Typ-Selektoren im `<style>` eines Icons (`path { … }`, `*`): Sie gelten in der `favicon.svg` für beide Icons – verwende dort Klassen.
 
 ### Was gespeichert wird
 
