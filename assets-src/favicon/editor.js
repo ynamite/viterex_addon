@@ -178,14 +178,14 @@ function init(form) {
 		try {
 			let bytes = new Uint8Array(await file.arrayBuffer());
 			if (type === "svg") {
-				// Clean before anything else touches it: exactly this text is previewed, generated from and uploaded.
+				// Store the clean source; dark-icon isolation is applied only to the engine's in-memory copy.
 				bytes = new TextEncoder().encode(sanitizeSvg(new TextDecoder().decode(bytes)));
 				upload = new File([bytes], file.name, { type: MIME.svg });
 			}
 			let binary = "";
 			for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
 			const dataUrl = `data:${MIME[type]};base64,${btoa(binary)}`;
-			const chosen = { type, name: file.name, dataUrl, icon: await loadIcon(dataUrl, adapter) };
+			const chosen = { type, name: file.name, dataUrl, icon: await loadIcon(dataUrl, adapter, slot === "favicon-dark" ? "dark" : undefined) };
 			if (revisions.get(slot) !== revision) return;
 			slots.set(slot, chosen);
 			uploads.set(slot, upload);
@@ -325,7 +325,7 @@ function init(form) {
 		Object.entries(state.sources).map(async ([slot, source]) => {
 			const revision = revisions.get(slot);
 			try {
-				const icon = await loadIcon(source.dataUrl, adapter);
+				const icon = await loadIcon(source.dataUrl, adapter, slot === "favicon-dark" ? "dark" : undefined);
 				if (revisions.get(slot) === revision) slots.set(slot, { ...source, icon });
 			} catch (error) {
 				console.error(`[viterex] ${source.name} could not be read`, error);

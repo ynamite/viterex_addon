@@ -60,13 +60,14 @@ function editor(sources = {}) {
 		[Symbol.iterator]() { return this.entries[Symbol.iterator](); }
 	}
 	runInNewContext(source, {
-		document, FormData, Uint8Array, TextEncoder, TextDecoder, btoa, Intl, toFaviconSettings, iconColorApplies,
+		document, FormData, File, Uint8Array, TextEncoder, TextDecoder, btoa, Intl, toFaviconSettings, iconColorApplies,
+		sanitizeSvg: (text) => text,
 		Date: class extends Date { static now() { return now; } },
 		Image: class {}, propsFor: () => {}, createBrowserAdapter: () => ({}),
 		requestAnimationFrame: (callback) => frames.push(callback),
 		setInterval: (callback, delay) => { assert.equal(delay, 60000); interval = callback; return 42; },
 		clearInterval: (id) => { assert.equal(id, 42); intervalCleared = true; },
-		loadIcon: (url) => { const load = deferred(); loads.push({ ...load, url }); return load.promise; },
+		loadIcon: (url, adapter, prefix) => { const load = deferred(); loads.push({ ...load, url, prefix }); return load.promise; },
 		previews: () => { if (previewError) throw new Error("broken preview"); return {}; },
 		console: { error() {} },
 		generate: async () => { document.activeElement = null; return { "favicon.ico": "blob" }; },
@@ -85,6 +86,31 @@ function editor(sources = {}) {
 
 const stored = { name: "favicon.svg", type: "svg", dataUrl: "stored", folder: "primary/img" };
 const png = { name: "chosen.png", type: "image/png", size: 1, arrayBuffer: async () => new ArrayBuffer(1) };
+
+test("only the dark slot is isolated on startup and file choice; uploaded sources stay unprefixed", async () => {
+	const slots = ["favicon", "favicon-dark", "favicon-touch", "favicon-manifest"];
+	const e = editor(Object.fromEntries(slots.map((slot) => [slot, stored])));
+	assert.deepEqual(e.loads.map(({ prefix }) => prefix), [undefined, "dark", undefined, undefined]);
+	for (const load of e.loads) load.resolve({});
+	await e.flush();
+	const svg = '<svg xmlns="http://www.w3.org/2000/svg"><style>.cls-1{fill:red}</style><path id="x" class="cls-1"/></svg>';
+	for (const slot of slots) {
+		const input = e.get(`input[type=file][data-slot="${slot}"]`);
+		input.files = [new File([svg], "chosen.svg", { type: "image/svg+xml" })];
+		e.emit("change", { target: { closest: () => input } });
+		await e.flush();
+		const load = e.loads.at(-1);
+		assert.equal(load.prefix, slot === "favicon-dark" ? "dark" : undefined);
+		assert.equal(Buffer.from(load.url.split(",")[1], "base64").toString(), svg);
+		load.resolve({});
+		await e.flush();
+	}
+	await e.emit("submit");
+	await e.flush();
+	const uploads = e.requests[0].body.entries.filter(([key]) => key.startsWith("source["));
+	assert.equal(uploads.length, slots.length);
+	for (const [, file] of uploads) assert.equal(await file.text(), svg);
+});
 
 test("Save waits for startup and chosen loads, including stale choices; drop shares upload handling", async () => {
 	const e = editor({ favicon: stored, "favicon-dark": stored });

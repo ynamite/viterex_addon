@@ -62,6 +62,58 @@ export function createBrowserAdapter() {
 	};
 }
 
+/** Scope a separately loaded icon before the engine merges it with the regular icon. */
+export function isolateSvg(text, prefix) {
+	const parsed = new DOMParser().parseFromString(text, "image/svg+xml");
+	const root = parsed.documentElement;
+	if (root.namespaceURI !== SVG_NAMESPACE || root.localName !== "svg" || parsed.querySelector("parsererror")) {
+		throw new Error("Not an SVG image");
+	}
+	const elements = [root, ...root.querySelectorAll("*")];
+	const ids = new Map(elements.filter((element) => element.hasAttribute("id"))
+		.map((element) => [element.getAttribute("id"), `${prefix}-${element.getAttribute("id")}`]));
+	const classes = new Set();
+	const rewriteUrls = (value) => value.replace(/\burl\(\s*(["']?)#([^\s"')]+)\1\s*\)/gi,
+		(match, quote, id) => ids.has(id) ? `url(${quote}#${ids.get(id)}${quote})` : match);
+	const unescape = (name) => name.replace(/\\([0-9a-f]{1,6}\s?|[^\r\n\f])/gi,
+		(_, escape) => /^[0-9a-f]/i.test(escape) ? String.fromCodePoint(parseInt(escape, 16) || 0xfffd) : escape);
+	const rewriteRules = (rules) => {
+		for (const rule of rules) {
+			if (rule.selectorText !== undefined) {
+				rule.selectorText = rule.selectorText.replace(/\/\*[\s\S]*?\*\/|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|([.#])((?:\\[0-9a-f]{1,6}\s?|\\[^\r\n\f]|[-\w\u0080-\uFFFF])+)/g,
+					(match, marker, token) => {
+						if (!marker) return match;
+						const name = unescape(token);
+						if (marker === ".") classes.add(name);
+						const renamed = marker === "." ? `${prefix}-${name}` : ids.get(name);
+						return renamed === undefined ? match : marker + CSS.escape(renamed);
+					});
+			}
+			if (rule.cssRules) rewriteRules(rule.cssRules);
+		}
+	};
+	for (const style of root.querySelectorAll("style")) {
+		// Detached CSSOM separates selectors from declarations, including hex colours and decimal values.
+		const sheet = new CSSStyleSheet();
+		sheet.replaceSync(rewriteUrls(style.textContent));
+		rewriteRules(sheet.cssRules);
+		style.textContent = [...sheet.cssRules].map((rule) => rule.cssText).join("\n");
+	}
+	for (const element of elements) {
+		if (element.hasAttribute("id")) element.setAttribute("id", ids.get(element.getAttribute("id")));
+		if (element.hasAttribute("class")) {
+			element.setAttribute("class", element.getAttribute("class").replace(/\S+/g,
+				(name) => classes.has(name) ? `${prefix}-${name}` : name));
+		}
+		for (const attribute of element.attributes) {
+			const id = attribute.value.slice(1);
+			attribute.value = attribute.localName === "href" && attribute.value.startsWith("#") && ids.has(id)
+				? `#${ids.get(id)}` : rewriteUrls(attribute.value);
+		}
+	}
+	return new XMLSerializer().serializeToString(root);
+}
+
 const SVG_NAMESPACE = "http://www.w3.org/2000/svg";
 
 /**
@@ -125,7 +177,7 @@ export function sanitizeSvg(text) {
 }
 
 /** Source icon (data URL, SVG or bitmap) → svg.js document the engine works on. SVG is sanitized first. */
-export async function loadIcon(dataUrl, adapter) {
+export async function loadIcon(dataUrl, adapter, prefix) {
 	if (dataUrl.startsWith("data:image/svg+xml")) {
 		const comma = dataUrl.indexOf(",");
 		const data = dataUrl.slice(comma + 1);
@@ -139,7 +191,8 @@ export async function loadIcon(dataUrl, adapter) {
 				svg = data;
 			}
 		}
-		return stringToSvg(sanitizeSvg(svg), adapter);
+		const clean = sanitizeSvg(svg);
+		return stringToSvg(prefix ? isolateSvg(clean, prefix) : clean, adapter);
 	}
 	return dataUrlToSvg(dataUrl, adapter);
 }

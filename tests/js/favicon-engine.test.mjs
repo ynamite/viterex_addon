@@ -27,6 +27,25 @@ test("SVG data URLs decode valid escapes and keep malformed payloads as raw text
 	assert.equal(await loadIcon("data:image/png;base64,abc"), "data:image/png;base64,abc");
 });
 
+test("loadIcon isolates only prefixed SVGs, after sanitizing and before engine parsing", async () => {
+	const adapter = {};
+	const calls = [];
+	const { loadIcon } = runInNewContext(seam.replaceAll("export ", "") + "; ({ loadIcon });", {
+		sanitizeSvg: (text) => { calls.push(["sanitize", text]); return "clean"; },
+		isolateSvg: (text, prefix) => { calls.push(["isolate", text, prefix]); return "isolated"; },
+		stringToSvg: (text, value) => { assert.equal(value, adapter); return text; },
+		dataUrlToSvg: (url) => url,
+	});
+	assert.equal(await loadIcon("data:image/svg+xml,source", adapter, "dark"), "isolated");
+	assert.deepEqual(calls, [["sanitize", "source"], ["isolate", "clean", "dark"]]);
+	calls.length = 0;
+	assert.equal(await loadIcon("data:image/svg+xml,source", adapter), "clean");
+	assert.deepEqual(calls, [["sanitize", "source"]]);
+	calls.length = 0;
+	assert.equal(await loadIcon("data:image/png;base64,abc", adapter, "dark"), "data:image/png;base64,abc");
+	assert.deepEqual(calls, []);
+});
+
 test("recolor rejects absent, zero, negative and non-finite SVG sizes before drawing", () => {
 	for (const [width, height] of [[0, 0], [24, 0], [-1, 24], [Infinity, 24], [undefined, undefined]]) {
 		const icon = { attr: () => "100%", viewbox: () => ({ width, height }) };

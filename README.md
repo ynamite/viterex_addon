@@ -426,7 +426,7 @@ Jede Plattform bietet die Transformationen Keine, Hintergrund (Farbe, Eckenradiu
 
 Die Vorschau ist exakt: Sie wird im Browser von derselben Engine und mit denselben Einstellungen gezeichnet, die beim Speichern die Dateien erzeugen.
 
-Mit einem eigenen Dark-Mode-Icon führt die Engine beide Icons in einer `favicon.svg` zusammen. Gleiche Klassennamen oder IDs können dabei kollidieren, weil die RealFaviconGenerator-Engine sie nicht isoliert. Verwende in den beiden Dateien unterschiedliche Klassennamen und IDs oder Inline-Styles.
+Mit einem eigenen Dark-Mode-Icon führt die Engine beide Icons in einer `favicon.svg` zusammen. Beim Laden erhalten die IDs und die im SVG-eigenen `<style>` definierten Klassen des dunklen Icons das Präfix `dark-`; Selektoren und Referenzen werden angepasst. So bleiben die beiden Icons isoliert. Die gespeicherte Quelldatei bleibt ohne Präfix.
 
 ### Was gespeichert wird
 
